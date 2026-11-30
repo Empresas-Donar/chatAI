@@ -15,13 +15,8 @@ function esc(str) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function moneyCell(amount, flagged) {
-  const n = Number(amount || 0);
-  const marked = flagged && n;
-  const star = marked
-    ? '<span class="tdt-star" title="Este monto tiene el 10% de descuento">*</span>'
-    : '';
-  return `<td class="num${marked ? ' tdt-con-descuento' : ''}">${fmtCLP.format(n)}${star}</td>`;
+function moneyCell(amount) {
+  return `<td class="num">${fmtCLP.format(Number(amount || 0))}</td>`;
 }
 
 let _lastParams = null;
@@ -163,9 +158,10 @@ function renderPivotTable(data) {
 
   const headCols = data.columns.map(c => `<th class="num">${esc(c)}</th>`).join('');
   const bodyRows = data.dates.map(d => {
-    const cells = data.columns.map(c => moneyCell(data.matrix[d][c], data.descuento?.[d]?.[c])).join('');
+    const cells = data.columns.map(c => moneyCell(data.matrix[d][c])).join('');
     return `<tr>
       <td>${fmtDate(d)}</td>${cells}
+      <td class="num"><strong>${fmtCLP.format(data.date_subtotal?.[d] ?? 0)}</strong></td>
       <td class="num"><strong>${fmtCLP.format(data.date_totals[d] ?? 0)}</strong></td>
     </tr>`;
   }).join('');
@@ -181,11 +177,13 @@ function renderPivotTable(data) {
         <table class="oc-table">
           <thead><tr>
             <th>Fecha</th>${headCols}
+            <th class="num">Subtotal</th>
             <th class="num">Total</th>
           </tr></thead>
           <tbody>${bodyRows}</tbody>
           <tfoot><tr>
             <td><strong>Suma total</strong></td>${totalsRow}
+            <td class="num"><strong>${fmtCLP.format(data.subtotal_total ?? 0)}</strong></td>
             <td class="num"><strong>${fmtCLP.format(data.grand_total ?? 0)}</strong></td>
           </tr></tfoot>
         </table>
@@ -219,6 +217,7 @@ function renderDocument(data) {
   container.innerHTML = '';
 
   for (const g of groups) {
+    const ccSubtotal = g.rows.reduce((s, r) => s + (r.subtotal ?? r.total ?? 0), 0);
     const ccTotal    = g.rows.reduce((s, r) => s + (r.total ?? 0), 0);
     const ccJornadas = g.rows.reduce((s, r) => s + (r.horas ?? 0), 0);
 
@@ -227,7 +226,8 @@ function renderDocument(data) {
       <td>${esc(r.labor ?? '')}</td>
       <td class="num">${r.precio_hora != null ? fmtCLP.format(r.precio_hora) : '—'}</td>
       <td class="num">${r.horas != null ? fmtNum2.format(r.horas) : '—'}</td>
-      ${r.total != null ? moneyCell(r.total, r.con_descuento) : '<td class="num">—</td>'}
+      ${r.subtotal != null ? moneyCell(r.subtotal) : '<td class="num">—</td>'}
+      ${r.total != null ? moneyCell(r.total) : '<td class="num">—</td>'}
     </tr>`).join('');
 
     const section = document.createElement('div');
@@ -245,13 +245,15 @@ function renderDocument(data) {
             <th>Labor</th>
             <th class="num">Valor unitario</th>
             <th class="num">Cantidad</th>
-            <th class="num">Total a pagar</th>
+            <th class="num">Subtotal</th>
+            <th class="num">Total</th>
           </tr></thead>
           <tbody>${rowsHtml}</tbody>
           <tfoot><tr>
             <td colspan="2"><strong>Total CC ${esc(String(g.cc ?? ''))}${g.nombre ? ' — ' + esc(g.nombre) : ''}</strong></td>
             <td></td>
             <td class="num"><strong>${fmtNum2.format(ccJornadas)}</strong></td>
+            <td class="num"><strong>${fmtCLP.format(ccSubtotal)}</strong></td>
             <td class="num"><strong>${fmtCLP.format(ccTotal)}</strong></td>
           </tr></tfoot>
         </table>
@@ -283,7 +285,7 @@ document.getElementById('btn-pdf').addEventListener('click', async () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `tractorista_${_lastParams.replace(/[^a-z0-9_]/gi, '_')}.pdf`;
+    a.download = window.exportDownloadName(res.headers.get('Content-Disposition'), 'reporte.pdf');
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -311,8 +313,7 @@ document.getElementById('btn-pivot').addEventListener('click', async () => {
     }
     const blob = await res.blob();
     const disposition = res.headers.get('Content-Disposition') || '';
-    const match = disposition.match(/filename="?([^"]+)"?/);
-    const filename = match ? match[1] : 'tractorista_operadores.xlsx';
+    const filename = window.exportDownloadName(disposition, 'tractorista.xlsx');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -436,8 +437,7 @@ document.getElementById('btn-cc-proceed').addEventListener('click', async () => 
     }
     const blob = await res.blob();
     const disposition = res.headers.get('Content-Disposition') || '';
-    const match = disposition.match(/filename="?([^"]+)"?/);
-    const filename = match ? match[1] : 'odoo-tractorista.xlsx';
+    const filename = window.exportDownloadName(disposition, 'odoo.xlsx');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url; a.download = filename;

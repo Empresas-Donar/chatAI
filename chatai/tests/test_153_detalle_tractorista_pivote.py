@@ -139,6 +139,23 @@ class TestBuildPivotHelper:
     def test_153_empty_rows_produce_no_pivots(self):
         assert tc._build_detalle_tractorista_pivots([]) == []
 
+    def test_153_subtotal_is_gross_and_total_is_net(self):
+        rows = [
+            {
+                "fecha": "2026-07-01",
+                "contratista": "A",
+                "trabajador": "Ana",
+                "labor": "Jornada",
+                "monto": 90,
+                "monto_bruto": 100,
+            }
+        ]
+        p = tc._build_detalle_tractorista_pivots(rows)[0]
+        assert p["date_subtotal"]["2026-07-01"] == 100
+        assert p["subtotal_total"] == 100
+        assert p["date_totals"]["2026-07-01"] == 90
+        assert p["grand_total"] == 90
+
 
 class TestApiPivotMatchesPagos:
     def test_153_cells_equal_sum_total_tractor(self, conn):
@@ -318,6 +335,11 @@ class TestSharedBuilderAndFormats:
         with conn.cursor() as cur:
             html = tc._build_detalle_tractorista_html(cur, JUL_INICIO, JUL_TERMINO)
         assert "Suma total" in html
+        assert "Subtotal" in html
+        assert ">Total<" in html
+        assert "Aplicar con valor" not in html
+        assert "Valor del 10%" not in html
+        assert "El *" not in html
         assert re.search(r"\b\d{2}/\d{2}/2026\b", html)
         assert not re.search(r">2026-07-\d{2}<", html)
         assert "Jornada Tractor" in html or "jornada tractor" in html.lower()

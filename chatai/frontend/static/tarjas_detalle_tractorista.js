@@ -134,24 +134,12 @@ function showSaveStatus(msg, kind) {
   el.textContent = msg;
 }
 
-function fmtDescuentoCell(base, off) {
-  const n = Math.round(Number(off) || 0);
-  if (!n) return '';
-  const de = Math.round(Number(base) || 0);
-  const baseLine = de ? `<div class="tdt-desc-base">10% de ${fmtCLP.format(de)}</div>` : '';
-  return baseLine + `<div>−${fmtCLP.format(n)}</div>`;
-}
-
 function moneyCell(p, d, c) {
   const v = p.matrix[d][c.key];
   if (v == null) return '<td class="cell-empty"></td>';
   const desc = (p.descuento && p.descuento[d] && p.descuento[d][c.key]) || '';
   const factor = desc === 'si' ? ' data-factor="0.9"' : '';
-  const marked = desc && Number(v) !== 0;
-  const star = marked
-    ? '<span class="tdt-star" title="Este monto tiene el 10% de descuento">*</span>'
-    : '';
-  return `<td class="num tdt-cell-edit${marked ? ' tdt-con-descuento' : ''}">
+  return `<td class="num tdt-cell-edit">
     <input class="tdt-monto" inputmode="numeric"
       data-contratista="${esc(p.contratista)}"
       data-fecha="${esc(d)}"
@@ -159,7 +147,7 @@ function moneyCell(p, d, c) {
       data-labor="${esc(c.labor)}"
       data-original="${v}"
       ${factor}
-      value="${esc(fmtCLP.format(v))}" />${star}
+      value="${esc(fmtCLP.format(v))}" />
   </td>`;
 }
 
@@ -200,7 +188,7 @@ function renderOnePivot(p) {
       <td class="cell-date">${formatDate(d)}</td>
       ${estadoSelect(p, d)}
       ${cells}
-      <td class="num tdt-desc-col">${fmtDescuentoCell(p.date_base && p.date_base[d], p.date_descuento && p.date_descuento[d])}</td>
+      <td class="num tdt-subtotal">${fmtCLP.format(p.date_subtotal?.[d] || 0)}</td>
       <td class="num cell-total">${fmtCLP.format(p.date_totals[d])}</td>
     </tr>`;
   }).join('');
@@ -218,8 +206,8 @@ function renderOnePivot(p) {
             <th class="th-fecha" rowspan="3">Fecha</th>
             <th class="th-estado" rowspan="3">Estado</th>
             <th class="th-contratista" colspan="${nCols}">${esc(p.contratista)}</th>
-            <th class="th-descuento" rowspan="3">Descuento<span class="tdt-desc-how">El * marca el monto con 10%. No es sobre el total.</span></th>
-            <th class="th-total" rowspan="3">Total ${esc(p.contratista)}<span class="tdt-desc-how">Ya con el descuento restado</span></th>
+            <th class="th-subtotal" rowspan="3">Subtotal</th>
+            <th class="th-total" rowspan="3">Total</th>
           </tr>
           <tr>${workerRow}</tr>
           <tr>${laborRow}</tr>
@@ -229,7 +217,7 @@ function renderOnePivot(p) {
           <tr>
             <td colspan="2">Suma total</td>
             ${foot}
-            <td class="num tdt-desc-col">${fmtDescuentoCell(p.base_total, p.descuento_total)}</td>
+            <td class="num tdt-subtotal">${fmtCLP.format(p.subtotal_total || 0)}</td>
             <td class="num cell-total">${fmtCLP.format(p.grand_total)}</td>
           </tr>
         </tfoot>
@@ -309,12 +297,18 @@ async function saveMonto(input) {
       throw new Error(err.detail || `HTTP ${res.status}`);
     }
     const delta = next - prev;
+    const grossPrev = input.dataset.factor === '0.9' ? Math.round(prev * 10 / 9) : prev;
+    const grossDelta = stored - grossPrev;
     input.dataset.original = String(next);
     input.value = fmtCLP.format(next);
     const td = input.closest('td');
     const tr = input.closest('tr');
     const tds = [...tr.children];
     const colIndex = tds.indexOf(td);
+    const subtotalCell = tr.querySelector('td.tdt-subtotal');
+    if (subtotalCell) {
+      subtotalCell.textContent = fmtCLP.format(parseCLP(subtotalCell.textContent) + grossDelta);
+    }
     const totalCell = tr.querySelector('td.cell-total');
     if (totalCell) {
       totalCell.textContent = fmtCLP.format(parseCLP(totalCell.textContent) + delta);
@@ -322,12 +316,20 @@ async function saveMonto(input) {
     const table = input.closest('table');
     const footCells = [...table.querySelectorAll('tfoot tr td')];
     const laborFoot = footCells[colIndex - 1];
-    if (laborFoot && !laborFoot.classList.contains('cell-total')) {
+    if (
+      laborFoot
+      && !laborFoot.classList.contains('cell-total')
+      && !laborFoot.classList.contains('tdt-subtotal')
+    ) {
       laborFoot.textContent = fmtCLP.format(parseCLP(laborFoot.textContent) + delta);
     }
     const grand = table.querySelector('tfoot td.cell-total');
     if (grand) {
       grand.textContent = fmtCLP.format(parseCLP(grand.textContent) + delta);
+    }
+    const grandSub = table.querySelector('tfoot td.tdt-subtotal');
+    if (grandSub) {
+      grandSub.textContent = fmtCLP.format(parseCLP(grandSub.textContent) + grossDelta);
     }
     showSaveStatus('Monto guardado', 'ok');
   } catch (e) {

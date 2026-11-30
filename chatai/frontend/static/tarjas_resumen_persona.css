@@ -161,11 +161,18 @@
   color: var(--text-muted);
 }
 
+.trp-pivot .cell-subtotal,
 .trp-pivot .cell-total {
   text-align: right;
   font-weight: 800;
   color: var(--text);
   background: #fef3c7;
+}
+.trp-pivot th .tdt-desc-how {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 /* Empty state */
@@ -185,10 +192,8 @@
   border-top: 2px solid #ea8c1e;
   padding: 8px 10px;
 }
+.trp-pivot tfoot .cell-subtotal,
 .trp-pivot tfoot .cell-total { background: #fde68a; }
-
-.trp-pivot td.tdt-con-descuento { background: rgba(27, 94, 32, 0.06); }
-.tdt-star { margin-left: 2px; color: #7d9a84; font-weight: 600; font-size: 12px; }
 
 /* Download buttons */
 .filter-actions {

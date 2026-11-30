@@ -28,7 +28,7 @@
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="/static/tarjas_general.css?v={{ static_v }}" />
-<link rel="stylesheet" href="/static/tarjas_general_tractorista.css?v={{ static_v }}&f=1" />
+<link rel="stylesheet" href="/static/tarjas_general_tractorista.css?v={{ static_v }}&f=2" />
 <link rel="stylesheet" href="/static/tarjas_print.css?v={{ static_v }}" />
 {% endblock %}
 
@@ -38,7 +38,7 @@
   <div class="page-header">
     <div>
       <h1>General tractorista</h1>
-      <p>Ganancia promedio por labor, ranking por persona y distribución diaria — solo tractoristas. Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%. El * marca el monto que ya tiene el 10%.</p>
+      <p>Ganancia promedio por labor, ranking por persona y distribución diaria — solo tractoristas. Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%.</p>
     </div>
   </div>
 
@@ -57,6 +57,7 @@
           <tr>
             <th>Labor</th>
             <th class="num">Promedio</th>
+            <th class="num">Subtotal</th>
             <th class="num">Total</th>
           </tr>
         </thead>
@@ -73,6 +74,7 @@
             <th>Trabajador</th>
             <th>Contratista</th>
             <th class="num">Promedio</th>
+            <th class="num">Subtotal</th>
             <th class="num">Total</th>
           </tr>
         </thead>
@@ -101,5 +103,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/tarjas_general_tractorista.js?v={{ static_v }}&c=2"></script>
+<script src="/static/tarjas_general_tractorista.js?v={{ static_v }}&c=4"></script>
 {% endblock %}

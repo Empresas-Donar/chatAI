@@ -94,6 +94,10 @@ def test_154_general_pdf_html_matches_screen_tables(conn):
     assert "Ganancia promedio por labor" in html
     assert "Ranking por persona" in html
     assert ">Promedio<" in html
+    assert "Subtotal" in html
+    assert ">Total<" in html
+    assert "Aplicar con valor" not in html
+    assert "El *" not in html
     assert "Tipo de pago" not in html
     labor_sum = sum(float(r["total"] or 0) for r in labor_summary)
     rank_sum = sum(float(r["total"] or 0) for r in person_ranking)
@@ -115,6 +119,10 @@ def test_154_resumen_pdf_html_matches_screen_columns(conn):
     assert ">Máquina<" in html
     assert ">Horas extra<" in html
     assert ">Contratista<" in html
+    assert "Subtotal" in html
+    assert ">Total<" in html
+    assert "Aplicar con valor" not in html
+    assert "El *" not in html
     assert "Tipo pago" not in html
     assert "Suma total" in html
     total = sum(float(r["total_tractor"] or 0) for r in rows)
@@ -181,22 +189,28 @@ def test_154_general_excel_two_sheets_match_screen(conn, monkeypatch):
     wb = openpyxl.load_workbook(io.BytesIO(body))
     assert wb.sheetnames == ["Por labor", "Ranking"]
     ws = wb["Por labor"]
-    assert [c.value for c in ws[1]] == ["Labor", "Promedio", "Total"]
+    assert [c.value for c in ws[1]] == [
+        "Labor",
+        "Promedio",
+        "Subtotal",
+        "Total",
+    ]
     labor_sum = sum(float(r["total"] or 0) for r in labor_summary)
     last = ws.max_row
     assert ws.cell(last, 1).value == "Suma total"
-    assert abs(float(ws.cell(last, 3).value or 0) - labor_sum) < 0.01
+    assert abs(float(ws.cell(last, 4).value or 0) - labor_sum) < 0.01
     ws2 = wb["Ranking"]
     assert [c.value for c in ws2[1]] == [
         "Trabajador",
         "Contratista",
         "Promedio",
+        "Subtotal",
         "Total",
     ]
     rank_sum = sum(float(r["total"] or 0) for r in person_ranking)
     last = ws2.max_row
     assert ws2.cell(last, 1).value == "Suma total"
-    assert abs(float(ws2.cell(last, 4).value or 0) - rank_sum) < 0.01
+    assert abs(float(ws2.cell(last, 5).value or 0) - rank_sum) < 0.01
 
 
 def test_154_resumen_excel_columns_match_screen(conn, monkeypatch):
@@ -235,10 +249,10 @@ def test_154_resumen_excel_columns_match_screen(conn, monkeypatch):
     ws = wb.active
     headers = [c.value for c in ws[1]]
     assert headers[:4] == ["Trabajador", "Contratista", "Máquina", "Horas extra"]
-    assert headers[-1] == "Total"
+    assert headers[-2:] == ["Subtotal", "Total"]
     assert "Tipo de pago" not in headers
     dates, _groups = tc._pivot_resumen_persona_tractorista(rows)
-    excel_dates = headers[4:-1]
+    excel_dates = headers[4:-2]
     expected_dates = [
         datetime.date.fromisoformat(d).strftime("%d/%m/%Y") for d in dates
     ]

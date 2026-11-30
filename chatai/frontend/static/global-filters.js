@@ -375,6 +375,15 @@ function rutDisplay(raw) {
 
 window.rutKey = rutKey;
 window.rutDisplay = rutDisplay;
+window.exportDownloadName = function (disposition, fallback) {
+  const header = disposition || '';
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (star) {
+    try { return decodeURIComponent(star[1].trim()); } catch (e) { /* plain name below */ }
+  }
+  const plain = /filename="([^"]+)"/i.exec(header);
+  return plain ? plain[1] : fallback;
+};
 window.personCell = function (name, rut, escapeHtml) {
   const escFn = escapeHtml || (value => value);
   const who = escFn(name || '');
