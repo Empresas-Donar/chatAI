@@ -5,7 +5,8 @@ Fleet catalog and driver profiles for tractorista tarjas.
 
 appsheet.tarjas_maquina keeps the machine the app already names, plus the
 ficha from the enabled fleet: modelo, chasis, año de fabricación, fecha de
-partida, color, tractorista, cumple and campo. Writes update that table.
+partida, color, tractorista and campo. The 10% follows the start date
+(5 years or older). Writes update that table.
 Usage still comes from the latest Tractorista row in appsheet.tarjas_pagos.
 """
 
@@ -15,9 +16,10 @@ import re
 import secrets
 import unicodedata
 from decimal import Decimal, ROUND_HALF_UP
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 from psycopg2 import errors
 from pydantic import BaseModel
@@ -42,9 +44,35 @@ ALTER TABLE appsheet.tarjas_maquina
     ADD COLUMN IF NOT EXISTS habilitado BOOLEAN NOT NULL DEFAULT FALSE
 """
 
+_CONDUCTOR_CAMPO_DDL = """
+CREATE TABLE IF NOT EXISTS appsheet.tarjas_conductor_campo (
+    trabajador TEXT NOT NULL,
+    id_campo TEXT NOT NULL,
+    PRIMARY KEY (trabajador, id_campo)
+)
+"""
+
+_CONDUCTOR_CARNET_DDL = """
+CREATE TABLE IF NOT EXISTS appsheet.tarjas_conductor_carnet (
+    trabajador TEXT PRIMARY KEY,
+    nombre_archivo TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    archivo BYTEA NOT NULL,
+    subido_en TIMESTAMPTZ NOT NULL DEFAULT now()
+)
+"""
+
+_CARNET_MAX = 8 * 1024 * 1024
+_CARNET_EXT = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+
 _MAQUINAS_SQL = """
 SELECT id_maquina, maquina, modelo, "año" AS anio, anio AS anio_modelo,
-       fecha_partida, cumple, color, patente, chasis, tractorista, campo,
+       fecha_partida, color, patente, chasis, tractorista, campo,
        COALESCE(habilitado, FALSE) AS habilitado
 FROM appsheet.tarjas_maquina
 """
@@ -145,11 +173,61 @@ def _ensure_ficha() -> None:
         try:
             with conn.cursor() as cur:
                 cur.execute(_FICHA_DDL)
+                _ensure_conductor_tablas(cur)
             conn.commit()
         finally:
             conn.close()
     except Exception as exc:
         logger.warning("tractores: no se pudo preparar la ficha: %s", exc)
+
+
+def _ensure_conductor_tablas(cur) -> None:
+    cur.execute(_CONDUCTOR_CAMPO_DDL)
+    cur.execute(_CONDUCTOR_CARNET_DDL)
+
+
+def sniff_carnet(data: bytes) -> str:
+    """PDF or a photo. The type comes from the bytes, not the file name."""
+    if not data:
+        raise HTTPException(status_code=422, detail="El archivo está vacío.")
+    if len(data) > _CARNET_MAX:
+        raise HTTPException(status_code=422, detail="El carnet no puede pasar de 8 MB.")
+    if data.startswith(b"%PDF"):
+        return "application/pdf"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    raise HTTPException(status_code=422, detail="El carnet tiene que ser un PDF o una foto.")
+
+
+def nombre_carnet(original: str | None, content_type: str) -> str:
+    ext = _CARNET_EXT[content_type]
+    base = re.sub(r"[^A-Za-z0-9._ -]+", "", (original or "carnet").rsplit("/", 1)[-1])
+    base = re.sub(r"\s+", " ", base).strip(" .") or "carnet"
+    stem = base.rsplit(".", 1)[0] if "." in base else base
+    if not base.lower().endswith(ext):
+        base = f"{stem}{ext}"
+    return base[:120]
+
+
+def elegir_campos(raw, valid_campos: set[int]) -> list[str]:
+    campos: list[str] = []
+    for item in raw or []:
+        try:
+            cid = int(item)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=422, detail="El campo no es válido.")
+        if cid not in valid_campos:
+            raise HTTPException(status_code=422, detail="El campo no es válido.")
+        text = str(cid)
+        if text not in campos:
+            campos.append(text)
+    if not campos:
+        raise HTTPException(status_code=422, detail="Elige al menos un campo.")
+    return campos
 
 
 def _fmt(day: datetime.date | None) -> str | None:
@@ -221,7 +299,6 @@ def _blank_group(key: str) -> dict:
         "anio": None,
         "anio_preciso": False,
         "anio_fecha": None,
-        "cumple": "",
         "color": "",
         "tractorista": "",
         "modelo": "",
@@ -247,8 +324,6 @@ def _absorb(group: dict, row: dict) -> None:
         score += 2
     elif anio_fecha:
         score += 1
-    if (row.get("cumple") or "").strip():
-        score += 2
     if (row.get("color") or "").strip():
         score += 1
     if (row.get("tractorista") or "").strip():
@@ -286,8 +361,6 @@ def _absorb(group: dict, row: dict) -> None:
     best = score >= group["score"]
     if best:
         group["score"] = score
-        if (row.get("cumple") or "").strip():
-            group["cumple"] = row["cumple"].strip().upper()
         if (row.get("color") or "").strip():
             group["color"] = row["color"].strip()
         if (row.get("tractorista") or "").strip():
@@ -443,15 +516,6 @@ def _attach(group: dict, conductores: list[dict], esquemas: list[dict], today: d
     for persona in personas:
         if persona["aviso"] and persona["aviso"] not in avisos:
             avisos.append(persona["aviso"])
-    cumple = (group.get("cumple") or "").upper()
-    if cumple == "SI":
-        avisos.append(
-            "Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%."
-        )
-    elif cumple == "NO":
-        avisos.append(
-            "No cumple: el tractor tiene 5 años o menos y no se descuenta el 10%."
-        )
     return {"conductores": personas, "avisos": avisos}
 
 
@@ -553,7 +617,6 @@ def build_tractores(
             "antiguedad": label,
             "anios": years,
             "modelo": group["modelo"] or None,
-            "cumple": group["cumple"] or None,
             "color": group["color"] or None,
             "chasis": group["chasis"] or None,
             "anio_modelo": group["anio_modelo"],
@@ -690,9 +753,15 @@ class ConductorIn(BaseModel):
     hasta: str | None = None
     costo_9h: int | None = None
     costo_75: int | None = None
+    campos: list[int | str] = []
 
 
-def _clean_perfil(body: ConductorIn, tarifa: dict, nombre: str | None = None) -> dict:
+def _clean_perfil(
+    body: ConductorIn,
+    tarifa: dict,
+    valid_campos: set[int],
+    nombre: str | None = None,
+) -> dict:
     trabajador = " ".join((nombre if nombre is not None else body.trabajador or "").split())
     if not trabajador:
         raise HTTPException(status_code=422, detail="El nombre es obligatorio.")
@@ -724,6 +793,7 @@ def _clean_perfil(body: ConductorIn, tarifa: dict, nombre: str | None = None) ->
         "hasta": hasta,
         "costo_9h": costo_9,
         "costo_75": costo_75,
+        "campos": elegir_campos(body.campos, valid_campos),
     }
 
 
@@ -776,7 +846,78 @@ def _publico_perfil(row: dict | None, tarifa: dict, nombre: str, en_ficha: bool)
     }
 
 
+def _catalogo_campos(cur) -> list[dict]:
+    cur.execute(_CAMPOS_SQL)
+    return [{"id_campo": rec[0], "nombre": rec[1]} for rec in cur.fetchall()]
+
+
+def _lugares(cur) -> tuple[dict[str, list[str]], dict[str, str]]:
+    _ensure_conductor_tablas(cur)
+    cur.execute(
+        """
+        SELECT trabajador, id_campo
+        FROM appsheet.tarjas_conductor_campo
+        ORDER BY trabajador, id_campo
+        """
+    )
+    por_nombre: dict[str, list[str]] = {}
+    for trabajador, id_campo in cur.fetchall():
+        por_nombre.setdefault(trabajador, []).append(str(id_campo))
+    cur.execute(
+        """
+        SELECT trabajador, nombre_archivo
+        FROM appsheet.tarjas_conductor_carnet
+        """
+    )
+    archivos = {trabajador: nombre for trabajador, nombre in cur.fetchall()}
+    return por_nombre, archivos
+
+
+def _campos_de(ids: list[str], catalogo: list[dict]) -> list[dict]:
+    by_id = {str(item["id_campo"]): item for item in catalogo}
+    return [
+        by_id.get(cid, {"id_campo": cid, "nombre": cid})
+        for cid in ids
+    ]
+
+
+def reemplazar_campos(cur, trabajador: str, campos: list[str]) -> None:
+    _ensure_conductor_tablas(cur)
+    cur.execute(
+        "DELETE FROM appsheet.tarjas_conductor_campo WHERE trabajador = %s",
+        (trabajador,),
+    )
+    for campo in campos:
+        cur.execute(
+            """
+            INSERT INTO appsheet.tarjas_conductor_campo (trabajador, id_campo)
+            VALUES (%s, %s)
+            ON CONFLICT DO NOTHING
+            """,
+            (trabajador, campo),
+        )
+
+
+def guardar_carnet(cur, trabajador: str, nombre: str, content_type: str, archivo: bytes) -> None:
+    _ensure_conductor_tablas(cur)
+    cur.execute(
+        """
+        INSERT INTO appsheet.tarjas_conductor_carnet
+            (trabajador, nombre_archivo, content_type, archivo)
+        VALUES (%s, %s, %s, %s)
+        ON CONFLICT (trabajador) DO UPDATE SET
+            nombre_archivo = EXCLUDED.nombre_archivo,
+            content_type = EXCLUDED.content_type,
+            archivo = EXCLUDED.archivo,
+            subido_en = now()
+        """,
+        (trabajador, nombre, content_type, archivo),
+    )
+
+
 def _perfiles(cur, today: datetime.date) -> tuple[list[dict], dict | None]:
+    catalogo = _catalogo_campos(cur)
+    por_nombre, archivos = _lugares(cur)
     cur.execute(_PERFILES_SQL)
     cols = [d[0] for d in cur.description]
     filas = [dict(zip(cols, rec)) for rec in cur.fetchall()]
@@ -800,6 +941,9 @@ def _perfiles(cur, today: datetime.date) -> tuple[list[dict], dict | None]:
     for nombre in sorted(nombres):
         if nombre not in vistos:
             perfiles.append(_publico_perfil(None, tarifa, nombre, False))
+    for perfil in perfiles:
+        perfil["campos"] = _campos_de(por_nombre.get(perfil["trabajador"], []), catalogo)
+        perfil["carnet_archivo"] = archivos.get(perfil["trabajador"])
     return perfiles, tarifa
 
 
@@ -820,7 +964,7 @@ async def create_conductor(body: ConductorIn, _admin=Depends(require_admin)):
     try:
         with conn.cursor() as cur:
             _, tarifa = _perfiles(cur, datetime.date.today())
-            data = _clean_perfil(body, tarifa)
+            data = _clean_perfil(body, tarifa, _valid_campos(cur))
             cur.execute(
                 """
                 SELECT 1 FROM appsheet.tarjas_esquema_tractorista
@@ -844,6 +988,7 @@ async def create_conductor(body: ConductorIn, _admin=Depends(require_admin)):
                     data["con_operador"], data["carnet"], data["costo_9h"], data["costo_75"],
                 ),
             )
+            reemplazar_campos(cur, data["trabajador"], data["campos"])
         conn.commit()
         return {"id": nuevo}
     except errors.UniqueViolation:
@@ -869,7 +1014,7 @@ async def update_conductor(perfil_id: str, body: ConductorIn, _admin=Depends(req
             if not found:
                 raise HTTPException(status_code=404, detail="No está esa ficha.")
             _, tarifa = _perfiles(cur, datetime.date.today())
-            data = _clean_perfil(body, tarifa, nombre=found[0])
+            data = _clean_perfil(body, tarifa, _valid_campos(cur), nombre=found[0])
             cur.execute(
                 """
                 UPDATE appsheet.tarjas_esquema_tractorista
@@ -884,6 +1029,7 @@ async def update_conductor(perfil_id: str, body: ConductorIn, _admin=Depends(req
                     data["costo_9h"], data["costo_75"], perfil_id,
                 ),
             )
+            reemplazar_campos(cur, found[0], data["campos"])
         conn.commit()
         return {"id": perfil_id}
     except errors.UniqueViolation:
@@ -891,6 +1037,74 @@ async def update_conductor(perfil_id: str, body: ConductorIn, _admin=Depends(req
         raise HTTPException(status_code=409, detail="Ya existe una ficha con ese nombre y esa fecha.")
     finally:
         conn.close()
+
+
+def _trabajador_de(cur, perfil_id: str) -> str:
+    cur.execute(
+        """
+        SELECT trabajador FROM appsheet.tarjas_esquema_tractorista
+        WHERE id = %s
+        """,
+        (perfil_id,),
+    )
+    found = cur.fetchone()
+    if not found:
+        raise HTTPException(status_code=404, detail="No está esa ficha.")
+    return found[0]
+
+
+@router.post("/api/conductores/{perfil_id}/carnet")
+async def upload_conductor_carnet(
+    perfil_id: str,
+    archivo: UploadFile = File(...),
+    _admin=Depends(require_admin),
+):
+    raw = await archivo.read(_CARNET_MAX + 1)
+    content_type = sniff_carnet(raw)
+    nombre = nombre_carnet(archivo.filename, content_type)
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            trabajador = _trabajador_de(cur, perfil_id)
+            guardar_carnet(cur, trabajador, nombre, content_type, raw)
+        conn.commit()
+        return {"nombre_archivo": nombre}
+    finally:
+        conn.close()
+
+
+@router.get("/api/conductores/{perfil_id}/carnet")
+async def download_conductor_carnet(perfil_id: str, _admin=Depends(require_admin)):
+    conn = _connect()
+    try:
+        with conn.cursor() as cur:
+            trabajador = _trabajador_de(cur, perfil_id)
+            _ensure_conductor_tablas(cur)
+            cur.execute(
+                """
+                SELECT nombre_archivo, content_type, archivo
+                FROM appsheet.tarjas_conductor_carnet
+                WHERE trabajador = %s
+                """,
+                (trabajador,),
+            )
+            found = cur.fetchone()
+    finally:
+        conn.close()
+    if not found:
+        raise HTTPException(status_code=404, detail="Este conductor no tiene el carnet cargado.")
+    nombre, content_type, archivo = found
+    payload = bytes(archivo)
+    return Response(
+        content=payload,
+        media_type=content_type,
+        headers={
+            "Content-Disposition": (
+                f"inline; filename=\"carnet{_CARNET_EXT.get(content_type, '')}\"; "
+                f"filename*=UTF-8''{quote(nombre)}"
+            )
+        },
+    )
 
 
 class TractorIn(BaseModel):
@@ -901,7 +1115,6 @@ class TractorIn(BaseModel):
     chasis: str | None = None
     anio: int | str | None = None
     fecha_partida: str | None = None
-    cumple: str | None = None
     tractorista: str | None = None
     campos: list[int | str] = []
     habilitado: bool = True
@@ -944,25 +1157,10 @@ def clean_tractor(body: TractorIn, valid_campos: set[int]) -> dict:
             detail="El chasis son letras y números, sin espacios.",
         )
     fecha = _parse_fecha(body.fecha_partida, required=False)
-    cumple = (body.cumple or "").strip().upper() or None
-    if cumple not in (None, "SI", "NO"):
-        raise HTTPException(status_code=422, detail="Cumple es Sí o No.")
     tractorista = " ".join((body.tractorista or "").split()) or None
     if tractorista and len(tractorista) > 40:
         raise HTTPException(status_code=422, detail="El tractorista es demasiado largo.")
-    campos: list[str] = []
-    for raw in body.campos or []:
-        try:
-            cid = int(raw)
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=422, detail="El campo no es válido.")
-        if cid not in valid_campos:
-            raise HTTPException(status_code=422, detail="El campo no es válido.")
-        text = str(cid)
-        if text not in campos:
-            campos.append(text)
-    if not campos:
-        raise HTTPException(status_code=422, detail="Elige al menos un campo.")
+    campos = elegir_campos(body.campos, valid_campos)
     reemplaza = " ".join((body.reemplaza or "").split()) or None
     return {
         "patente": patente,
@@ -972,7 +1170,6 @@ def clean_tractor(body: TractorIn, valid_campos: set[int]) -> dict:
         "chasis": chasis,
         "anio": _parse_anio_modelo(body.anio),
         "fecha_partida": fecha,
-        "cumple": cumple,
         "tractorista": tractorista,
         "campos": campos,
         "habilitado": bool(body.habilitado),
@@ -1051,7 +1248,7 @@ def write_tractor(cur, data: dict, old_patente: str | None) -> str:
     campos = data["campos"]
     values = (
         data["maquina"], data["modelo"], data["color"], data["chasis"],
-        data["anio"], data["fecha_partida"], _ano_texto(data), data["cumple"],
+        data["anio"], data["fecha_partida"], _ano_texto(data),
         data["tractorista"], patente, data["habilitado"],
     )
     if old_patente is None and data["reemplaza"]:
@@ -1077,7 +1274,7 @@ def write_tractor(cur, data: dict, old_patente: str | None) -> str:
                 """
                 UPDATE appsheet.tarjas_maquina
                    SET maquina = %s, modelo = %s, color = %s, chasis = %s,
-                       anio = %s, fecha_partida = %s, "año" = %s, cumple = %s,
+                       anio = %s, fecha_partida = %s, "año" = %s,
                        tractorista = %s, patente = %s, habilitado = %s
                  WHERE upper(btrim(patente)) = %s
                    AND btrim(campo) = %s
@@ -1098,10 +1295,10 @@ def _insert_tractor(cur, values: tuple, campo: str) -> None:
         """
         INSERT INTO appsheet.tarjas_maquina
             (id_maquina, maquina, modelo, color, chasis, anio, fecha_partida,
-             "año", cumple, tractorista, patente, habilitado, campo)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+             "año", tractorista, patente, habilitado, campo)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         """,
-        (secrets.token_hex(4), *values, campo),
+        (secrets.token_hex(8), *values, campo),
     )
 
 

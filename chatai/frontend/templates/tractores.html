@@ -8,7 +8,7 @@
   <div class="page-header tr-head">
     <div>
       <h1>Tractores</h1>
-      <p>La ficha del tractor se guarda: máquina, chasis, año, fecha de partida y campo. La del conductor también. Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%.</p>
+      <p>La ficha del tractor se guarda: máquina, chasis, año, fecha de partida y campo. Con 5 años o más se descuenta el 10%. Un conductor puede trabajar en varios campos, y en su ficha se sube el documento del carnet.</p>
     </div>
     <button type="button" class="btn btn-primary" id="tr-add" disabled>Agregar</button>
   </div>
@@ -68,10 +68,9 @@
           <th>Campo</th>
           <th>Año</th>
           <th>Fecha partida</th>
-          <th>Antigüedad</th>
-          <th class="tr-cumple-head" title="El tractor tiene más de 5 años y por eso se descuenta el 10%.">
-            Cumple
-            <span>Más de 5 años, se descuenta el 10%</span>
+          <th class="tr-estado-head" title="Con 5 años o más se descuenta el 10%.">
+            Antigüedad
+            <span>5 años o más, se descuenta el 10%</span>
           </th>
           <th>Última tarja</th>
           <th class="tr-estado-head" title="En uso: la última tarja tiene 14 días o menos. Quieto: lleva más de 14 días sin tarja.">
@@ -111,6 +110,12 @@
         <label for="cd-q">Buscar</label>
         <input id="cd-q" placeholder="Nombre" autocomplete="off" />
       </div>
+      <div>
+        <label for="cd-fil-campo">Campo</label>
+        <select id="cd-fil-campo">
+          <option value="">Todos</option>
+        </select>
+      </div>
     </form>
     <p id="cd-empty" style="padding:16px;margin:0" hidden>Cargando…</p>
     <div class="table-card" id="cd-card" hidden>
@@ -122,7 +127,9 @@
         <thead>
           <tr>
             <th>Conductor</th>
+            <th>Campos</th>
             <th>Licencia</th>
+            <th>Documento</th>
             <th>Horario</th>
             <th class="num">Jornada 9 h</th>
             <th class="num">Jornada 7,5 h</th>
@@ -177,7 +184,7 @@
       <div class="tr-field">
         <label for="tr-fecha">Fecha de partida</label>
         <input id="tr-fecha" placeholder="DD/MM/YYYY" maxlength="10" autocomplete="off" />
-        <p class="tr-hint">La antigüedad se cuenta desde esta fecha.</p>
+        <p class="tr-hint">La antigüedad se cuenta desde esta fecha. Con 5 años o más se descuenta el 10%.</p>
       </div>
       <div class="tr-field">
         <label>Antigüedad</label>
@@ -186,15 +193,6 @@
       <div class="tr-field">
         <label for="tr-tractorista">Tractorista</label>
         <input id="tr-tractorista" maxlength="40" autocomplete="off" />
-      </div>
-      <div class="tr-field">
-        <label for="tr-cumple">Cumple</label>
-        <select id="tr-cumple">
-          <option value="">Sin dato</option>
-          <option value="SI">Sí</option>
-          <option value="NO">No</option>
-        </select>
-        <p class="tr-hint">Sí cuando el tractor tiene más de 5 años. En ese caso se descuenta el 10%.</p>
       </div>
       <div class="tr-field">
         <label>Campo</label>
@@ -241,11 +239,21 @@
         <p class="tr-hint">Tiene que ser el mismo nombre que queda en la tarja.</p>
       </div>
       <div class="tr-field">
+        <label>Campos</label>
+        <div id="cd-campos" class="tr-checks"></div>
+        <p class="tr-hint">Puede trabajar en varios campos.</p>
+      </div>
+      <div class="tr-field">
         <label for="cd-carnet">Licencia</label>
         <select id="cd-carnet">
           <option value="si">Con carnet</option>
           <option value="no">Sin carnet</option>
         </select>
+      </div>
+      <div class="tr-field">
+        <label for="cd-archivo">Documento del carnet</label>
+        <input id="cd-archivo" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" />
+        <p class="tr-hint" id="cd-archivo-actual">PDF o foto, hasta 8 MB.</p>
       </div>
       <div class="tr-field">
         <label for="cd-operador">Va con operador</label>
@@ -277,7 +285,7 @@
         <label for="cd-costo-75">Jornada de 7,5 h</label>
         <input id="cd-costo-75" inputmode="numeric" autocomplete="off" />
       </div>
-      <p class="tr-hint">Si dejas el monto de la tarifa, el precio sigue la licencia. Si lo cambias, queda fijo para este conductor. Si el tractor cumple (más de 5 años), se descuenta el 10%.</p>
+      <p class="tr-hint">Si dejas el monto de la tarifa, el precio sigue la licencia. Si lo cambias, queda fijo para este conductor. Si el tractor tiene 5 años o más, se descuenta el 10%.</p>
       <p class="err-text" id="cd-error" hidden></p>
     </div>
     <div class="tr-panel-actions">
@@ -317,17 +325,13 @@
 .tr-pill--en_uso { background: #e5f4e8; color: #1b5e20; }
 .tr-pill--quieto { background: #fff4d6; color: #8a5a00; }
 .tr-pill--sin_tarjas { background: #eeeae4; color: #6b6258; }
-#tr-card .tr-cumple-head,
 #tr-card .tr-estado-head { white-space: normal; min-width: 9.5rem; line-height: 1.2; }
-#tr-card .tr-cumple-head span,
 #tr-card .tr-estado-head span {
   display: block; margin-top: 3px; font-size: 10px; font-weight: 500;
   letter-spacing: 0; color: #f3e2b0;
 }
 .tr-estado { min-width: 11rem; }
 .tr-estado .tr-sub { display: block; margin-top: 4px; max-width: 16rem; white-space: normal; }
-.tr-cumple--SI { color: #1b5e20; font-weight: 700; }
-.tr-cumple--NO { color: var(--danger); font-weight: 700; }
 .tr-overlay {
   position: fixed;
   inset: 0;
@@ -400,5 +404,5 @@
   display: flex; gap: 10px; padding: 12px 18px 18px; border-top: 1px solid var(--border);
 }
 </style>
-<script src="/static/tractores.js?v={{ static_v }}&e=2"></script>
+<script src="/static/tractores.js?v={{ static_v }}&e=4"></script>
 {% endblock %}

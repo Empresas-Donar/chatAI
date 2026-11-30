@@ -200,7 +200,7 @@ class TestApiPivotMatchesPagos:
                         assert abs(float(cell) - exp) < 0.01
 
     def test_153_cumple_shows_amount_minus_ten_percent(self, conn):
-        """A tractor marked Cumple is shown at 90% of total_tractor."""
+        """A tractor 5 years old or older is shown at 90% of total_tractor."""
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -209,7 +209,7 @@ class TestApiPivotMatchesPagos:
                 FROM appsheet.tarjas_pagos p
                 JOIN appsheet.tarjas_maquina m
                   ON upper(btrim(m.maquina)) = upper(btrim(p.maquina))
-                 AND upper(btrim(m.cumple)) = 'SI'
+                 AND m.fecha_partida <= (CURRENT_DATE - INTERVAL '5 years')::date
                 WHERE lower(trim(p.tipo_pago)) = 'tractorista'
                   AND p.fecha::date BETWEEN %s AND %s
                   AND COALESCE(p.total_tractor, 0) <> 0

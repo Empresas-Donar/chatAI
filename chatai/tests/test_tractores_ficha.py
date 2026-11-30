@@ -13,9 +13,16 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=F
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 from controllers.tractores_controller import (  # noqa: E402
+    ConductorIn,
     TractorIn,
+    _clean_perfil,
     build_tractores,
     clean_tractor,
+    guardar_carnet,
+    nombre_carnet,
+    reemplazar_campos,
+    sniff_carnet,
+    tarifa_uso,
     write_tractor,
 )
 
@@ -87,48 +94,34 @@ def test_clean_requires_a_campo():
     assert bad.value.status_code == 422
 
 
-def test_cumple_note_explains_the_five_year_discount():
+def test_age_comes_from_the_start_date_not_a_flag():
+    """Five years is the start date. A stored cumple flag does not change it."""
     base = {
         "maquina": "VPYY10-Same 65",
         "modelo": "Same Frutetto 65",
         "anio": "01/01/2018",
         "anio_modelo": 2018,
-        "fecha_partida": datetime.date(2018, 1, 1),
+        "fecha_partida": datetime.date(2021, 11, 8),
         "color": "ROJO",
         "patente": "VPYY10",
         "chasis": "ZKDCK702W0RS10415",
         "tractorista": "RD",
         "campo": "1",
         "habilitado": True,
+        "cumple": "NO",
     }
-    conductores = [{"maquina": "VPYY10-Same 65", "trabajador": "Felipe Cordova"}]
-    esquemas = [{
-        "trabajador": "Felipe Cordova",
-        "desde": datetime.date(2026, 1, 1),
-        "hasta": None,
-        "esquema": "lun_vie",
-        "con_operador": True,
-        "carnet": True,
-    }]
-
-    def avisos(cumple):
-        rows = build_tractores(
-            maquinas=[{**base, "cumple": cumple}],
-            uso_rows=[],
-            ultimo_rows=[],
-            campos=[{"id_campo": 1, "nombre": "TALAGANTE"}],
-            conductores=conductores,
-            esquemas=esquemas,
-            today=_TODAY,
-        )
-        return rows[0]["avisos"]
-
-    assert avisos("SI") == [
-        "Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%."
-    ]
-    assert avisos("NO") == [
-        "No cumple: el tractor tiene 5 años o menos y no se descuenta el 10%."
-    ]
+    rows = build_tractores(
+        maquinas=[base],
+        uso_rows=[],
+        ultimo_rows=[],
+        campos=[{"id_campo": 1, "nombre": "TALAGANTE"}],
+        conductores=[],
+        esquemas=[],
+        today=_TODAY,
+    )
+    assert rows[0]["anios"] == 5
+    assert rows[0]["antiguedad"] == "5 años"
+    assert "cumple" not in rows[0]
 
 
 def test_estado_says_why_it_is_en_uso_or_quieto():
@@ -292,3 +285,79 @@ def test_write_roundtrip_rolls_back(cur):
     )
     left = cur.fetchall()
     assert left == [("1", "ZKDCL999W0RS99998")]
+
+
+def _tarifa():
+    return tarifa_uso(66000, 27600, 55000, 23000)
+
+
+def _conductor(**overrides):
+    data = {
+        "trabajador": "Conductor Prueba",
+        "carnet": True,
+        "con_operador": True,
+        "esquema": "lun_vie",
+        "desde": "01/09/2026",
+        "campos": [1, 3],
+    }
+    data.update(overrides)
+    return ConductorIn(**data)
+
+
+def test_conductor_keeps_several_campos():
+    cleaned = _clean_perfil(_conductor(campos=[3, 1, 3]), _tarifa(), _CAMPOS)
+    assert cleaned["campos"] == ["3", "1"]
+    assert cleaned["trabajador"] == "Conductor Prueba"
+
+
+def test_conductor_requires_a_campo():
+    with pytest.raises(HTTPException) as bad:
+        _clean_perfil(_conductor(campos=[]), _tarifa(), _CAMPOS)
+    assert bad.value.status_code == 422
+
+
+def test_carnet_file_is_pdf_or_photo():
+    assert sniff_carnet(b"%PDF-1.4\n") == "application/pdf"
+    assert sniff_carnet(b"\xff\xd8\xff\x00") == "image/jpeg"
+    with pytest.raises(HTTPException) as bad:
+        sniff_carnet(b"esto no es un carnet")
+    assert bad.value.status_code == 422
+    assert nombre_carnet("Mi Carnet.JPG", "application/pdf") == "Mi Carnet.pdf"
+
+
+def test_conductor_campos_and_carnet_roll_back(cur):
+    reemplazar_campos(cur, "Conductor Prueba ZZ", ["1", "2"])
+    guardar_carnet(
+        cur, "Conductor Prueba ZZ", "carnet.pdf", "application/pdf", b"%PDF-1.4"
+    )
+    cur.execute(
+        """
+        SELECT id_campo FROM appsheet.tarjas_conductor_campo
+        WHERE trabajador = %s
+        ORDER BY id_campo
+        """,
+        ("Conductor Prueba ZZ",),
+    )
+    assert [row[0] for row in cur.fetchall()] == ["1", "2"]
+
+    reemplazar_campos(cur, "Conductor Prueba ZZ", ["3"])
+    cur.execute(
+        """
+        SELECT id_campo FROM appsheet.tarjas_conductor_campo
+        WHERE trabajador = %s
+        """,
+        ("Conductor Prueba ZZ",),
+    )
+    assert [row[0] for row in cur.fetchall()] == ["3"]
+    cur.execute(
+        """
+        SELECT nombre_archivo, content_type, archivo
+        FROM appsheet.tarjas_conductor_carnet
+        WHERE trabajador = %s
+        """,
+        ("Conductor Prueba ZZ",),
+    )
+    nombre, tipo, archivo = cur.fetchone()
+    assert nombre == "carnet.pdf"
+    assert tipo == "application/pdf"
+    assert bytes(archivo).startswith(b"%PDF")
