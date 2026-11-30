@@ -101,17 +101,37 @@ _MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 _TRACTORISTA_PAGOS_SQL = "(LOWER(TRIM(tipo_pago)) = 'tractorista')"
 _DETALLE_TRACT_ESTADOS = ("Pendiente", "Aprobado")
-# Cumple on the tractor (more than 5 years) discounts that tarja by 10%.
+# A tractor 5 years old or older, counted from its start date, gets 10% off.
+# The stored `cumple` flag is not the source: the date is.
 _CUMPLE_MAQUINA_SQL = """
 SELECT upper(btrim(maquina)) AS maquina,
        CASE
-         WHEN bool_or(upper(btrim(cumple)) = 'SI')
-          AND NOT bool_or(upper(btrim(cumple)) = 'NO') THEN 'SI'
-         WHEN bool_or(upper(btrim(cumple)) = 'NO')
-          AND NOT bool_or(upper(btrim(cumple)) = 'SI') THEN 'NO'
+         WHEN min(fecha_partida) IS NOT NULL THEN
+           CASE
+             WHEN min(fecha_partida) <= (CURRENT_DATE - INTERVAL '5 years')::date
+             THEN 'SI' ELSE 'NO'
+           END
+         WHEN min(partida_texto) IS NOT NULL THEN
+           CASE
+             WHEN min(partida_texto) <= (CURRENT_DATE - INTERVAL '5 years')::date
+             THEN 'SI' ELSE 'NO'
+           END
        END AS cumple
-FROM appsheet.tarjas_maquina
-WHERE btrim(coalesce(maquina, '')) <> ''
+FROM (
+  SELECT maquina,
+         fecha_partida,
+         COALESCE(
+           CASE
+             WHEN btrim(coalesce("año", '')) ~ '^\\d{2}/\\d{2}/\\d{4}$'
+               THEN to_date(btrim("año"), 'DD/MM/YYYY')
+             WHEN btrim(coalesce("año", '')) ~ '^\\d{4}$'
+               THEN make_date(btrim("año")::int, 1, 1)
+           END,
+           CASE WHEN anio IS NOT NULL THEN make_date(anio, 1, 1) END
+         ) AS partida_texto
+  FROM appsheet.tarjas_maquina
+  WHERE btrim(coalesce(maquina, '')) <> ''
+) m
 GROUP BY 1
 """
 

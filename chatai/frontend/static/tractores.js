@@ -21,7 +21,6 @@ const maquinaInput = document.getElementById('tr-maquina');
 const anioInput = document.getElementById('tr-anio');
 const fechaInput = document.getElementById('tr-fecha');
 const antiguedadEl = document.getElementById('tr-antiguedad');
-const cumpleInput = document.getElementById('tr-cumple');
 const colorInput = document.getElementById('tr-color');
 const chasisInput = document.getElementById('tr-chasis');
 const tractoristaInput = document.getElementById('tr-tractorista');
@@ -64,6 +63,10 @@ const cdHasta = document.getElementById('cd-hasta');
 const cdCosto9 = document.getElementById('cd-costo-9');
 const cdCosto75 = document.getElementById('cd-costo-75');
 const cdCampo9 = document.getElementById('cd-campo-9');
+const cdCampos = document.getElementById('cd-campos');
+const cdCampoFilter = document.getElementById('cd-fil-campo');
+const cdArchivo = document.getElementById('cd-archivo');
+const cdArchivoActual = document.getElementById('cd-archivo-actual');
 const cdError = document.getElementById('cd-error');
 const cdTitle = document.getElementById('cd-panel-title');
 let editingId = null;
@@ -135,12 +138,6 @@ function clp(value) {
 function campoTexto(row) {
   if (!row.campos || !row.campos.length) return '—';
   return row.campos.map(campo => campo.nombre).join(', ');
-}
-
-function cumpleTexto(value) {
-  if (value === 'SI') return 'Sí, −10%';
-  if (value === 'NO') return 'No';
-  return '—';
 }
 
 function fillCampoOptions(select, list, placeholder) {
@@ -240,6 +237,19 @@ function checkedCampos() {
   return [...camposBox.querySelectorAll('input:checked')].map(input => Number(input.value));
 }
 
+function fillConductorCampos(selected) {
+  const picked = new Set((selected || []).map(id => String(id)));
+  cdCampos.innerHTML = campos.map(campo => `
+    <label class="tr-check">
+      <input type="checkbox" name="cd-campo" value="${esc(campo.id_campo)}" ${picked.has(String(campo.id_campo)) ? 'checked' : ''} />
+      ${esc(campo.nombre)}
+    </label>`).join('');
+}
+
+function checkedConductorCampos() {
+  return [...cdCampos.querySelectorAll('input:checked')].map(input => Number(input.value));
+}
+
 function edadFuente() {
   const fecha = fechaInput.value.trim();
   if (fecha) return fecha;
@@ -271,7 +281,6 @@ function openEdit(row) {
   anioInput.value = row.anio_modelo || (/^\d{4}$/.test(row.anio || '') ? row.anio : '');
   fechaInput.value = row.fecha_partida || ((row.anio || '').includes('/') ? row.anio : '');
   antiguedadEl.textContent = ageLabel(fechaInput.value || anioInput.value);
-  cumpleInput.value = row.cumple || '';
   colorInput.value = row.color || '';
   chasisInput.value = row.chasis || '';
   tractoristaInput.value = row.tractorista || '';
@@ -337,7 +346,6 @@ function render() {
     <td>${esc(anioTexto(row))}</td>
     <td>${esc(row.fecha_partida || '—')}</td>
     <td>${esc(row.antiguedad || '—')}</td>
-    <td class="tr-cumple--${esc(row.cumple || '')}">${esc(cumpleTexto(row.cumple))}</td>
     <td>${esc(row.ultima_tarja || '—')}</td>
     <td class="tr-estado">
       <span class="tr-pill tr-pill--${esc(row.estado)}">${esc(row.estado_label)}</span>
@@ -387,7 +395,6 @@ form.addEventListener('submit', async event => {
     anio: anio || null,
     fecha_partida: fecha || null,
     tractorista: tractoristaInput.value.trim() || null,
-    cumple: cumpleInput.value || null,
     campos: elegidos,
     habilitado: habilitadoInput.checked,
     reemplaza: editingNombre,
@@ -458,9 +465,20 @@ function showTab(name) {
   addBtn.textContent = name === 'conductores' ? 'Agregar conductor' : 'Agregar';
 }
 
+function documentoConductor(row) {
+  if (!row.carnet_archivo || !row.id) return '—';
+  const href = '/api/conductores/' + encodeURIComponent(row.id) + '/carnet';
+  return `<a href="${href}">${esc(row.carnet_archivo)}</a>`;
+}
+
 function renderConductores() {
   const q = norm(cdQuery.value.trim());
-  const shown = conductores.filter(row => !q || norm(row.trabajador).includes(q));
+  const campo = cdCampoFilter.value;
+  const shown = conductores.filter(row => {
+    if (q && !norm(row.trabajador).includes(q) && !norm(campoTexto(row)).includes(q)) return false;
+    if (campo && !(row.campos || []).some(item => String(item.id_campo) === campo)) return false;
+    return true;
+  });
   cdEmpty.hidden = shown.length > 0;
   cdEmpty.textContent = conductores.length
     ? 'Ningún conductor coincide.'
@@ -469,7 +487,9 @@ function renderConductores() {
   document.getElementById('cd-count').textContent = String(shown.length);
   cdBody.innerHTML = shown.map(row => `<tr>
     <td>${esc(row.trabajador)}${row.en_ficha ? '' : ' <span class="tr-pill tr-pill--quieto">Sin ficha</span>'}</td>
+    <td>${esc(campoTexto(row))}</td>
     <td>${esc(row.licencia)}</td>
+    <td>${documentoConductor(row)}</td>
     <td>${esc(row.horario)}</td>
     <td class="num">${row.esquema === 'lun_sab' ? '—' : esc(clp(row.jornada_9h))}</td>
     <td class="num">${esc(clp(row.jornada_75))}</td>
@@ -496,6 +516,14 @@ function openPerfil(row) {
   cdCampo9.hidden = cdHorario.value === 'lun_sab';
   cdCosto9.value = row && row.en_ficha ? String(row.jornada_9h) : String(p9);
   cdCosto75.value = row && row.en_ficha ? String(row.jornada_75) : String(p75);
+  fillConductorCampos((row && row.campos || []).map(campo => campo.id_campo));
+  cdArchivo.value = '';
+  if (row && row.carnet_archivo && row.id) {
+    const href = '/api/conductores/' + encodeURIComponent(row.id) + '/carnet';
+    cdArchivoActual.innerHTML = `Archivo actual: <a href="${href}">${esc(row.carnet_archivo)}</a>. Sube otro para reemplazarlo.`;
+  } else {
+    cdArchivoActual.textContent = 'PDF o foto, hasta 8 MB.';
+  }
   cdError.hidden = true;
   cdPanel.hidden = false;
   cdOverlay.hidden = false;
@@ -534,6 +562,7 @@ cdCarnet.addEventListener('change', aplicarSugerido);
 cdOperador.addEventListener('change', aplicarSugerido);
 cdHorario.addEventListener('change', aplicarSugerido);
 cdQuery.addEventListener('input', renderConductores);
+cdCampoFilter.addEventListener('change', renderConductores);
 document.getElementById('cd-cancel').addEventListener('click', closePerfil);
 document.getElementById('cd-panel-close').addEventListener('click', closePerfil);
 cdOverlay.addEventListener('click', closePerfil);
@@ -555,6 +584,7 @@ cdForm.addEventListener('submit', async event => {
     hasta: cdHasta.value || null,
     costo_9h: cdHorario.value === 'lun_sab' ? null : monto(cdCosto9),
     costo_75: monto(cdCosto75),
+    campos: checkedConductorCampos(),
   };
   const creating = !editingPerfil;
   const res = await fetch(creating ? '/api/conductores' : '/api/conductores/' + encodeURIComponent(editingPerfil), {
@@ -568,6 +598,26 @@ cdForm.addEventListener('submit', async event => {
     cdError.textContent = typeof detail === 'string' ? detail : 'No se pudo guardar la ficha.';
     cdError.hidden = false;
     return;
+  }
+  const archivo = cdArchivo.files && cdArchivo.files[0];
+  if (archivo && data.id) {
+    const formData = new FormData();
+    formData.append('archivo', archivo);
+    const up = await fetch('/api/conductores/' + encodeURIComponent(data.id) + '/carnet', {
+      method: 'POST',
+      body: formData,
+    });
+    if (!up.ok) {
+      const upData = await up.json().catch(() => ({}));
+      const detail = upData && upData.detail;
+      editingPerfil = data.id;
+      cdNombre.disabled = true;
+      cdError.textContent = typeof detail === 'string'
+        ? detail
+        : 'La ficha quedó guardada, pero el carnet no se pudo subir.';
+      cdError.hidden = false;
+      return;
+    }
   }
   closePerfil();
   await load();
@@ -604,6 +654,7 @@ async function load() {
   tarifa = data.tarifa || null;
   renderTarifa();
   fillCampoOptions(campoFilter, campos, 'Todos');
+  fillCampoOptions(cdCampoFilter, campos, 'Todos');
   if (!panel.hidden) fillCampoChecks(checkedCampos());
   addBtn.disabled = false;
   render();
