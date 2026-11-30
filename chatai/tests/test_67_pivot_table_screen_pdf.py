@@ -176,6 +176,10 @@ class TestOperatorPivotPdfColumnsStayReadable:
         assert "Cristian<br>Gonzalez<br>Hora<br>Extra" in rendered
         assert "width:3.5" not in rendered
         assert "width:100%" in rendered
+        assert "Subtotal" in rendered
+        assert ">Total<" in rendered
+        assert "Aplicar con valor" not in rendered
+        assert "*" not in rendered
 
 
 class TestDownloadPdfIncludesPivotSection:

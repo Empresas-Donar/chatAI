@@ -126,12 +126,15 @@ function renderPivot(rows) {
         horas_extras: r.horas_extras,
         byDate: {},
         byDesc: {},
+        subtotal: 0,
         total: 0,
       });
     }
     const entry = rowMap.get(rowKey);
     entry.byDate[r.fecha] = (entry.byDate[r.fecha] || 0) + Number(r.total_tractor || 0);
     if (r.con_descuento) entry.byDesc[r.fecha] = true;
+    const gross = r.subtotal == null ? Number(r.total_tractor || 0) : Number(r.subtotal || 0);
+    entry.subtotal += gross;
     entry.total += Number(r.total_tractor || 0);
   });
 
@@ -148,7 +151,7 @@ function renderPivot(rows) {
   let superHdr = '<tr class="trp-superheader">';
   superHdr += '<th class="th-empty" colspan="4"></th>';
   superHdr += `<th colspan="${dates.length}">Total tractorista por fecha</th>`;
-  superHdr += '<th class="th-empty"></th>';
+  superHdr += '<th class="th-empty" colspan="2"></th>';
   superHdr += '</tr>';
 
   let hdr = '<tr>';
@@ -157,6 +160,7 @@ function renderPivot(rows) {
   hdr += '<th class="th-fixed">Máquina</th>';
   hdr += '<th class="th-fixed">Horas extra</th>';
   dates.forEach(d => { hdr += `<th class="th-date">${formatShortDate(d)}</th>`; });
+  hdr += '<th class="th-subtotal">Subtotal</th>';
   hdr += '<th class="th-total">Total</th>';
   hdr += '</tr>';
 
@@ -164,6 +168,7 @@ function renderPivot(rows) {
 
   let html = '';
   let overall = 0;
+  let overallSub = 0;
   const dateTotals = Object.fromEntries(dates.map(d => [d, 0]));
   sortedWorkers.forEach(w => {
     const entries = [...w.rowMap.values()];
@@ -173,6 +178,7 @@ function renderPivot(rows) {
     entries.forEach(entry => {
       const rowClass = isFirst ? 'worker-first' : '';
       isFirst = false;
+      overallSub += entry.subtotal || 0;
 
       html += `<tr class="${rowClass}">`;
       html += `<td class="cell-worker" title="${esc(w.name)}">${esc(w.name)}</td>`;
@@ -180,22 +186,18 @@ function renderPivot(rows) {
       html += `<td class="cell-tipo">${entry.maquina ? esc(entry.maquina) : '<span class="cell-null">-</span>'}</td>`;
       html += `<td class="cell-tipo">${entry.horas_extras ? esc(entry.horas_extras) : '<span class="cell-null">-</span>'}</td>`;
 
-      let rowMarked = false;
       dates.forEach(d => {
         const val = entry.byDate[d];
-        const marked = entry.byDesc[d] && val > 0;
-        if (marked) rowMarked = true;
         if (val && val > 0) {
           dateTotals[d] += val;
-          const star = marked ? '<span class="tdt-star" title="Este monto tiene el 10% de descuento">*</span>' : '';
-          html += `<td class="cell-value has-value${marked ? ' tdt-con-descuento' : ''}">${fmtCLP.format(val)}${star}</td>`;
+          html += `<td class="cell-value has-value">${fmtCLP.format(val)}</td>`;
         } else {
           html += '<td class="cell-zero">0</td>';
         }
       });
 
-      const totalStar = rowMarked && entry.total ? '<span class="tdt-star" title="Este monto tiene el 10% de descuento">*</span>' : '';
-      html += `<td class="cell-total${totalStar ? ' tdt-con-descuento' : ''}">${fmtCLP.format(entry.total)}${totalStar}</td>`;
+      html += `<td class="cell-subtotal">${fmtCLP.format(entry.subtotal || 0)}</td>`;
+      html += `<td class="cell-total">${fmtCLP.format(entry.total)}</td>`;
       html += '</tr>';
     });
   });
@@ -206,6 +208,7 @@ function renderPivot(rows) {
   dates.forEach(d => {
     foot += `<td class="cell-total">${dateTotals[d] ? fmtCLP.format(dateTotals[d]) : ''}</td>`;
   });
+  foot += `<td class="cell-subtotal">${fmtCLP.format(overallSub)}</td>`;
   foot += `<td class="cell-total">${fmtCLP.format(overall)}</td></tr>`;
   let tfoot = document.getElementById('pivot-tfoot');
   if (!tfoot) {
@@ -242,7 +245,7 @@ function printWithHeader(title, filters) {
     + '<div class="ph-title-block">'
     + '<h2>' + esc(title) + '</h2>'
     + '<p class="ph-subtitle">Generado el ' + now + '</p>'
-    + '<p class="ph-subtitle">Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%. El * marca el monto que ya tiene el 10%.</p>'
+    + '<p class="ph-subtitle">Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%.</p>'
     + '</div></div>'
     + '<div class="ph-filters">' + chips + '</div>';
   const el = document.getElementById('print-header');

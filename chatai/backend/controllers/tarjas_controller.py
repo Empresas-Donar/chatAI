@@ -75,6 +75,7 @@ from services.cosecha_pago import TIPO as COSECHA_TIPO
 from services.cosecha_pago import calendar_counts, contratistas_en_periodo, payable as cosecha_payable
 from services.cosecha_rendimiento import fold as fold_name
 from services.cosecha_rendimiento import rut_display, rut_key
+from services.export_filename import content_disposition, export_filename
 from tarjas_empresa import (
     annotate_detalle_resumen,
     annotate_detalle_rows,
@@ -670,7 +671,7 @@ def _render_pdf(html: str, filename: str) -> StreamingResponse:
     return StreamingResponse(
         buf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename, inline=True)},
     )
 
 
@@ -1864,6 +1865,7 @@ def _tractorista_neto_source(where: str) -> str:
           ) = 'SI'
           AND COALESCE(b.total_tractor, 0) <> 0
         ) AS con_descuento,
+        COALESCE(b.total_tractor, 0) AS monto_bruto,
         CASE
           WHEN coalesce(
                  c.cumple,
@@ -1891,6 +1893,7 @@ def _fetch_general_tractorista_tables(cur, where: str, params: list) -> tuple[li
         SELECT
             labor,
             ROUND(AVG(monto)::numeric, 2) AS avg_rate,
+            COALESCE(SUM(monto_bruto), 0) AS subtotal,
             COALESCE(SUM(monto), 0)       AS total,
             BOOL_OR(con_descuento)        AS con_descuento
         FROM {source} n
@@ -1906,6 +1909,7 @@ def _fetch_general_tractorista_tables(cur, where: str, params: list) -> tuple[li
             trabajador,
             contratista,
             ROUND(AVG(monto)::numeric, 2) AS avg_rate,
+            COALESCE(SUM(monto_bruto), 0) AS subtotal,
             COALESCE(SUM(monto), 0)       AS total,
             BOOL_OR(con_descuento)        AS con_descuento
         FROM {source} n
@@ -1931,6 +1935,7 @@ def _fetch_resumen_persona_tractorista_rows(cur, where: str, params: list) -> li
                END AS horas_extras,
                fecha::date::text AS fecha,
                COALESCE(SUM(monto), 0) AS total_tractor,
+               COALESCE(SUM(monto_bruto), 0) AS subtotal,
                BOOL_OR(con_descuento) AS con_descuento
         FROM {source} n
         GROUP BY trabajador, contratista, maquina,
@@ -1970,14 +1975,19 @@ def _pivot_resumen_persona_tractorista(rows: list[dict]) -> tuple[list[str], lis
                 "horas_extras": hextra,
                 "by_date": {},
                 "descuento": {},
+                "subtotal": 0.0,
                 "total": 0.0,
             }
         amt = float(r.get("total_tractor") or 0)
+        gross = r.get("subtotal")
+        if gross is None:
+            gross = amt
         entry = g["rows"][rkey]
         fecha = r["fecha"]
         entry["by_date"][fecha] = entry["by_date"].get(fecha, 0.0) + amt
         if r.get("con_descuento"):
             entry["descuento"][fecha] = True
+        entry["subtotal"] += float(gross or 0)
         entry["total"] += amt
         g["grand"] += amt
     sorted_groups = sorted(groups.values(), key=lambda g: -g["grand"])
@@ -2083,7 +2093,10 @@ def _build_detalle_tractorista_pivots(rows: list[dict]) -> list[dict]:
             amount = float(r.get("monto") or 0)
             current = matrix[fecha].get(key)
             matrix[fecha][key] = amount if current is None else current + amount
-            bruto[fecha][key] = bruto[fecha].get(key, 0.0) + float(r.get("monto_bruto") or 0)
+            gross = r.get("monto_bruto")
+            if gross is None:
+                gross = amount
+            bruto[fecha][key] = bruto[fecha].get(key, 0.0) + float(gross or 0)
             base[fecha][key] = base[fecha].get(key, 0.0) + float(r.get("monto_base") or 0)
             horas[fecha][key] = horas[fecha].get(key, 0.0) + float(r.get("horas") or 0)
             tractor = _tractores_texto(r.get("tractores"))
@@ -2101,6 +2114,9 @@ def _build_detalle_tractorista_pivots(rows: list[dict]) -> list[dict]:
         }
         date_totals = {
             d: sum(v or 0.0 for v in matrix[d].values()) for d in dates
+        }
+        date_subtotal = {
+            d: sum(float(bruto[d].get(k) or 0) for k in keys) for d in dates
         }
         date_descuento = {}
         date_base = {}
@@ -2147,6 +2163,8 @@ def _build_detalle_tractorista_pivots(rows: list[dict]) -> list[dict]:
                 "carnet_dia": carnet_dia,
                 "col_totals": col_totals,
                 "date_totals": date_totals,
+                "date_subtotal": date_subtotal,
+                "subtotal_total": sum(date_subtotal.values()),
                 "date_descuento": date_descuento,
                 "date_base": date_base,
                 "descuento_total": sum(date_descuento.values()),
@@ -2961,11 +2979,11 @@ async def download_tarjas_resumen_persona_excel(
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
-    filename = f"resumen_persona_{fecha_inicio}_{fecha_termino}.xlsx"
+    filename = export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
@@ -3362,7 +3380,7 @@ def _excel_response(wb: "openpyxl.Workbook", filename: str) -> StreamingResponse
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
@@ -3511,7 +3529,7 @@ async def download_tarjas_general_excel(
         c8.number_format = money
     for col, w in zip("ABCDEFGH", [28, 24, 28, 16, 14, 14, 14, 14]):
         ws.column_dimensions[col].width = w
-    return _excel_response(wb, f"tarjas_general_{fecha_inicio}_{fecha_termino}.xlsx")
+    return _excel_response(wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx"))
 
 
 @router.get("/api/tarjas/detalle/download-excel")
@@ -3617,7 +3635,7 @@ async def download_tarjas_detalle_excel(
         ws.cell(last, col).font = Font(bold=True)
     for col, w in zip("ABCDEFGHIJK", [14, 28, 10, 28, 14, 10, 14, 14, 16, 12, 20]):
         ws.column_dimensions[col].width = w
-    return _excel_response(wb, f"tarjas_detalle_{fecha_inicio}_{fecha_termino}.xlsx")
+    return _excel_response(wb, export_filename(empresa or campo, contratista, fecha_inicio, fecha_termino, "xlsx"))
 
 
 @router.get("/api/tarjas/contratista/download-excel")
@@ -3769,7 +3787,7 @@ async def download_tarjas_contratista_excel(
         ws.column_dimensions[col_letter].width = w
 
     return _excel_response(
-        wb, f"tarjas_contratista_{fecha_inicio}_{fecha_termino}.xlsx"
+        wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     )
 
 
@@ -3815,7 +3833,7 @@ async def download_tarjas_detalle_tractorista_excel(
     if not pivots:
         ws.cell(1, 1, "Sin resultados")
     return _excel_response(
-        wb, f"tarjas_detalle_tractorista_{fecha_inicio}_{fecha_termino}.xlsx"
+        wb, export_filename(empresa or campo, contratista, fecha_inicio, fecha_termino, "xlsx")
     )
 
 
@@ -3828,7 +3846,7 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
     n = len(pivot["columns"])
     if n == 0:
         return start_row
-    desc_col = 2 + n
+    sub_col = 2 + n
     total_col = 3 + n
     money = "$#,##0"
 
@@ -3846,23 +3864,17 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
     _paint(ws.cell(start_row, 2), pivot["contratista"])
     for col in range(3, 2 + n):
         _paint(ws.cell(start_row, col))
-    _paint(
-        ws.cell(start_row, desc_col),
-        "Descuento\nEl * marca el monto con 10%. No es sobre el total.",
-    )
-    _paint(
-        ws.cell(start_row, total_col),
-        f"Total {pivot['contratista']}\nYa con el descuento restado",
-    )
+    _paint(ws.cell(start_row, sub_col), "Subtotal")
+    _paint(ws.cell(start_row, total_col), "Total")
 
     ws.merge_cells(
         start_row=start_row, start_column=1, end_row=start_row + 2, end_column=1
     )
     ws.merge_cells(
         start_row=start_row,
-        start_column=desc_col,
+        start_column=sub_col,
         end_row=start_row + 2,
-        end_column=desc_col,
+        end_column=sub_col,
     )
     ws.merge_cells(
         start_row=start_row,
@@ -3895,7 +3907,7 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
 
     for r in range(start_row, start_row + 3):
         _paint(ws.cell(r, 1))
-        _paint(ws.cell(r, desc_col))
+        _paint(ws.cell(r, sub_col))
         _paint(ws.cell(r, total_col))
 
     right = Alignment(horizontal="right")
@@ -3908,17 +3920,12 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
             val = pivot["matrix"][fecha].get(c["key"])
             if val is not None:
                 cell = ws.cell(row, 2 + i, int(round(val)))
-                marked = (pivot.get("descuento") or {}).get(fecha, {}).get(c["key"])
-                cell.number_format = '$#,##0"*"' if marked and val else money
+                cell.number_format = money
                 cell.alignment = right
-        off = (pivot.get("date_descuento") or {}).get(fecha) or 0
-        base = (pivot.get("date_base") or {}).get(fecha) or 0
-        if off:
-            desc = ws.cell(
-                row, desc_col, f"10% de {_fmt_clp(base)}\n−{_fmt_clp(off)}"
-            )
-            desc.font = Font(color="1B5E20")
-            desc.alignment = Alignment(horizontal="right", wrap_text=True)
+        sub = (pivot.get("date_subtotal") or {}).get(fecha) or 0
+        sub_cell = ws.cell(row, sub_col, int(round(sub)))
+        sub_cell.number_format = money
+        sub_cell.alignment = right
         tot = ws.cell(row, total_col, int(round(pivot["date_totals"][fecha])))
         tot.number_format = money
         tot.font = bold
@@ -3933,16 +3940,11 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
         cell.font = bold
         cell.fill = total_fill
         cell.alignment = right
-    desc_total = int(round(pivot.get("descuento_total") or 0))
-    if desc_total:
-        desc_foot = ws.cell(
-            row,
-            desc_col,
-            f"10% de {_fmt_clp(pivot.get('base_total') or 0)}\n−{_fmt_clp(desc_total)}",
-        )
-        desc_foot.font = Font(color="1B5E20", bold=True)
-        desc_foot.fill = total_fill
-        desc_foot.alignment = Alignment(horizontal="right", wrap_text=True)
+    sub_foot = ws.cell(row, sub_col, int(round(pivot.get("subtotal_total") or 0)))
+    sub_foot.number_format = money
+    sub_foot.font = bold
+    sub_foot.fill = total_fill
+    sub_foot.alignment = right
     grand = ws.cell(row, total_col, int(round(pivot["grand_total"])))
     grand.number_format = money
     grand.font = bold
@@ -3952,10 +3954,8 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
     ws.column_dimensions["A"].width = 14
     for i in range(n):
         ws.column_dimensions[get_column_letter(2 + i)].width = 16
-    ws.column_dimensions[get_column_letter(desc_col)].width = 24
-    ws.column_dimensions[get_column_letter(total_col)].width = max(
-        18, min(36, len(f"Total {pivot['contratista']}") + 2)
-    )
+    ws.column_dimensions[get_column_letter(sub_col)].width = 16
+    ws.column_dimensions[get_column_letter(total_col)].width = 16
     return row + 2
 
 
@@ -3965,7 +3965,9 @@ def _detalle_tractorista_pivot_table_html(pivot: dict) -> str:
     if n == 0:
         return ""
     _check_pivot_date_range(pivot["columns"], "Detalle tractorista")
-    w = _pivot_col_widths({"fecha": 10, "descuento": 12, "total": 12}, n, date_pct=6.0)
+    w = _pivot_col_widths(
+        {"fecha": 10, "subtotal": 12, "total": 12}, n, date_pct=6.0
+    )
     contratista = _escape_html(pivot["contratista"])
     group = 'class="th-group" style="text-align:center;background:#1F4E79;color:#ffffff"'
     worker_ths = "".join(
@@ -3980,35 +3982,21 @@ def _detalle_tractorista_pivot_table_html(pivot: dict) -> str:
         for c in pivot["columns"]
     )
 
-    def money(fecha: str, col: dict) -> tuple[str, bool]:
+    def money(fecha: str, col: dict) -> str:
         v = pivot["matrix"][fecha].get(col["key"])
         if v is None:
-            return "", False
-        marked = bool((pivot.get("descuento") or {}).get(fecha, {}).get(col["key"])) and bool(v)
-        shown = _fmt_clp(v)
-        return (f"{shown}*" if marked else shown), marked
-
-    def descuento_cell(fecha: str) -> str:
-        off = (pivot.get("date_descuento") or {}).get(fecha) or 0
-        base = (pivot.get("date_base") or {}).get(fecha) or 0
-        if not off:
             return ""
-        return (
-            f'<div style="color:#333333;font-size:6.5pt">10% de {_fmt_clp(base)}</div>'
-            f'<div style="color:#1b5e20">−{_fmt_clp(off)}</div>'
-        )
+        return _fmt_clp(v)
 
     body = ""
     for d in pivot["dates"]:
-        cells = []
-        for c in pivot["columns"]:
-            shown, marked = money(d, c)
-            tint = "background-color:#f4faf5;" if marked else ""
-            cells.append(f'<td class="num" style="{w["date"]};{tint}">{shown}</td>')
-        cells = "".join(cells)
+        cells = "".join(
+            f'<td class="num" style="{w["date"]}">{money(d, c)}</td>'
+            for c in pivot["columns"]
+        )
         body += (
             f'<tr><td style="{w["fecha"]}">{_fmt_date_slash(d)}</td>{cells}'
-            f'<td class="num" style="{w["descuento"]}">{descuento_cell(d)}</td>'
+            f'<td class="num" style="{w["subtotal"]}">{_fmt_clp((pivot.get("date_subtotal") or {}).get(d) or 0)}</td>'
             f'<td class="num" style="{w["total"]}">{_fmt_clp(pivot["date_totals"][d])}</td></tr>'
         )
     foot = "".join(
@@ -4021,20 +4009,20 @@ def _detalle_tractorista_pivot_table_html(pivot: dict) -> str:
         <tr>
           <th style="{w["fecha"]}"></th>
           <th {group} colspan="{n}">{contratista}</th>
-          <th style="{w["descuento"]}"></th>
+          <th style="{w["subtotal"]}"></th>
           <th style="{w["total"]}"></th>
         </tr>
         <tr>
           <th style="{w["fecha"]}"></th>
           {worker_ths}
-          <th style="{w["descuento"]}"></th>
+          <th style="{w["subtotal"]}"></th>
           <th style="{w["total"]}"></th>
         </tr>
         <tr>
           <th style="{w["fecha"]};background:#1F4E79;color:#ffffff">Fecha</th>
           {labor_ths}
-          <th class="num" style="{w["descuento"]};background:#1F4E79;color:#ffffff">Descuento<br><span style="font-size:6pt;font-weight:normal">El * marca el monto con 10%. No es sobre el total.</span></th>
-          <th class="num" style="{w["total"]};background:#1F4E79;color:#ffffff">Total {contratista}<br><span style="font-size:6pt;font-weight:normal">Ya con el descuento restado</span></th>
+          <th class="num" style="{w["subtotal"]};background:#1F4E79;color:#ffffff">Subtotal</th>
+          <th class="num" style="{w["total"]};background:#1F4E79;color:#ffffff">Total</th>
         </tr>
       </thead>
       <tbody>{body}</tbody>
@@ -4042,7 +4030,7 @@ def _detalle_tractorista_pivot_table_html(pivot: dict) -> str:
         <tr>
           <td style="{w["fecha"]}">Suma total</td>
           {foot}
-          <td class="num" style="{w["descuento"]};color:#1b5e20">{(f'10% de {_fmt_clp(pivot.get("base_total") or 0)}<br>−{_fmt_clp(pivot.get("descuento_total"))}') if pivot.get("descuento_total") else ""}</td>
+          <td class="num" style="{w["subtotal"]}">{_fmt_clp(pivot.get("subtotal_total") or 0)}</td>
           <td class="num" style="{w["total"]}">{_fmt_clp(pivot["grand_total"])}</td>
         </tr>
       </tfoot>
@@ -4091,7 +4079,6 @@ def _build_detalle_tractorista_html(
     return f"""
     {header}
     {_cumple_pdf_note()}
-    <p class="pdf-note">El * marca el monto que ya tiene el 10% de descuento. Si no hay monto, no se marca.</p>
     {tables}
     """
 
@@ -4133,7 +4120,7 @@ async def download_tarjas_detalle_tractorista_pdf(
     {body}
     </body></html>"""
     return _render_pdf(
-        html, f"detalle_tractorista_{fecha_inicio}_{fecha_termino}.pdf"
+        html, export_filename(empresa or campo, contratista, fecha_inicio, fecha_termino, "pdf")
     )
 
 
@@ -4177,43 +4164,51 @@ async def download_tarjas_general_tractorista_excel(
     money2 = "#,##0.00"
     ws = wb.active
     ws.title = "Por labor"
-    _apply_header(ws, ["Labor", "Promedio", "Total"])
+    _apply_header(ws, ["Labor", "Promedio", "Subtotal", "Total"])
     for i, r in enumerate(labor_summary, 2):
         ws.cell(i, 1, r["labor"])
         c2 = ws.cell(i, 2, float(r["avg_rate"] or 0))
         c2.number_format = money2
-        c3 = ws.cell(i, 3, float(r["total"] or 0))
-        c3.number_format = money + '"*"' if r.get("con_descuento") and r.get("total") else money
+        c3 = ws.cell(i, 3, float(r.get("subtotal") or 0))
+        c3.number_format = money
+        c4 = ws.cell(i, 4, float(r["total"] or 0))
+        c4.number_format = money
     foot = 2 + len(labor_summary)
     ws.cell(foot, 1, "Suma total")
-    tot = ws.cell(
-        foot, 3, sum(float(r["total"] or 0) for r in labor_summary)
-    )
+    sub = ws.cell(foot, 3, sum(float(r.get("subtotal") or 0) for r in labor_summary))
+    sub.number_format = money
+    sub.font = Font(bold=True)
+    tot = ws.cell(foot, 4, sum(float(r["total"] or 0) for r in labor_summary))
     tot.number_format = money
     tot.font = Font(bold=True)
-    for col, w in zip("ABC", [32, 14, 14]):
+    for col, w in zip("ABCD", [32, 14, 14, 22]):
         ws.column_dimensions[col].width = w
 
     ws2 = wb.create_sheet("Ranking")
-    _apply_header(ws2, ["Trabajador", "Contratista", "Promedio", "Total"])
+    _apply_header(
+        ws2, ["Trabajador", "Contratista", "Promedio", "Subtotal", "Total"]
+    )
     for i, r in enumerate(person_ranking, 2):
         ws2.cell(i, 1, r["trabajador"])
         ws2.cell(i, 2, r["contratista"])
         c3 = ws2.cell(i, 3, float(r["avg_rate"] or 0))
         c3.number_format = money2
-        c4 = ws2.cell(i, 4, float(r["total"] or 0))
-        c4.number_format = money + '"*"' if r.get("con_descuento") and r.get("total") else money
+        c4 = ws2.cell(i, 4, float(r.get("subtotal") or 0))
+        c4.number_format = money
+        c5 = ws2.cell(i, 5, float(r["total"] or 0))
+        c5.number_format = money
     foot = 2 + len(person_ranking)
     ws2.cell(foot, 1, "Suma total")
-    tot = ws2.cell(
-        foot, 4, sum(float(r["total"] or 0) for r in person_ranking)
-    )
+    sub = ws2.cell(foot, 4, sum(float(r.get("subtotal") or 0) for r in person_ranking))
+    sub.number_format = money
+    sub.font = Font(bold=True)
+    tot = ws2.cell(foot, 5, sum(float(r["total"] or 0) for r in person_ranking))
     tot.number_format = money
     tot.font = Font(bold=True)
-    for col, w in zip("ABCD", [28, 28, 14, 14]):
+    for col, w in zip("ABCDE", [28, 28, 14, 14, 22]):
         ws2.column_dimensions[col].width = w
     return _excel_response(
-        wb, f"tarjas_general_tractorista_{fecha_inicio}_{fecha_termino}.xlsx"
+        wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     )
 
 
@@ -4251,26 +4246,24 @@ def _build_general_tractorista_html(
             return "$" + n.replace(",", "X").replace(".", ",").replace("X", ".")
         return _fmt_clp(v)
 
-    def marked(v, flag) -> str:
-        text = money(v)
-        if flag and v:
-            return f'<span style="background-color:#f4faf5">{text}*</span>'
-        return text
-
     labor_rows = "".join(
         f'<tr><td>{_escape_html(r["labor"] or "")}</td>'
         f'<td class="num">{money(r["avg_rate"], True)}</td>'
-        f'<td class="total">{marked(r["total"], r.get("con_descuento"))}</td></tr>'
+        f'<td class="num">{money(r.get("subtotal"))}</td>'
+        f'<td class="total">{money(r["total"])}</td></tr>'
         for r in labor_summary
     )
+    labor_sub = sum(float(r.get("subtotal") or 0) for r in labor_summary)
     labor_sum = sum(float(r["total"] or 0) for r in labor_summary)
     rank_rows = "".join(
         f'<tr><td>{_escape_html(r["trabajador"] or "")}</td>'
         f'<td>{_escape_html(r["contratista"] or "")}</td>'
         f'<td class="num">{money(r["avg_rate"], True)}</td>'
-        f'<td class="total">{marked(r["total"], r.get("con_descuento"))}</td></tr>'
+        f'<td class="num">{money(r.get("subtotal"))}</td>'
+        f'<td class="total">{money(r["total"])}</td></tr>'
         for r in person_ranking
     )
+    rank_sub = sum(float(r.get("subtotal") or 0) for r in person_ranking)
     rank_sum = sum(float(r["total"] or 0) for r in person_ranking)
     header = _pdf_header(
         _pdf_title("General Tractoristas", contratista),
@@ -4287,22 +4280,25 @@ def _build_general_tractorista_html(
     return f"""
     {header}
     {_cumple_pdf_note()}
-    <p class="pdf-note">El * marca el monto que ya tiene el 10% de descuento. Si no hay monto, no se marca.</p>
     <h2 style="font-size:12pt;margin:10px 0 6px">Ganancia promedio por labor</h2>
-    <table style="width:70%;table-layout:fixed"><thead>
-      <tr><th style="width:50%">Labor</th>
-          <th class="num" style="width:25%">Promedio</th>
-          <th class="num" style="width:25%">Total</th></tr>
+    <table style="width:85%;table-layout:fixed"><thead>
+      <tr><th style="width:40%">Labor</th>
+          <th class="num" style="width:20%">Promedio</th>
+          <th class="num" style="width:20%">Subtotal</th>
+          <th class="num" style="width:20%">Total</th></tr>
     </thead><tbody>{labor_rows}</tbody>
     <tfoot><tr><td>Suma total</td><td></td>
+      <td class="num">{money(labor_sub)}</td>
       <td class="total">{money(labor_sum)}</td></tr></tfoot></table>
     <h2 style="font-size:12pt;margin:16px 0 6px">Ranking por persona</h2>
-    <table style="width:85%;table-layout:fixed"><thead>
-      <tr><th style="width:32%">Trabajador</th><th style="width:32%">Contratista</th>
-          <th class="num" style="width:18%">Promedio</th>
-          <th class="num" style="width:18%">Total</th></tr>
+    <table style="width:100%;table-layout:fixed"><thead>
+      <tr><th style="width:28%">Trabajador</th><th style="width:28%">Contratista</th>
+          <th class="num" style="width:14%">Promedio</th>
+          <th class="num" style="width:15%">Subtotal</th>
+          <th class="num" style="width:15%">Total</th></tr>
     </thead><tbody>{rank_rows}</tbody>
     <tfoot><tr><td colspan="3">Suma total</td>
+      <td class="num">{money(rank_sub)}</td>
       <td class="total">{money(rank_sum)}</td></tr></tfoot></table>
     """
 
@@ -4344,7 +4340,7 @@ async def download_tarjas_general_tractorista_pdf(
     {body}
     </body></html>"""
     return _render_pdf(
-        html, f"general_tractorista_{fecha_inicio}_{fecha_termino}.pdf"
+        html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf")
     )
 
 
@@ -4443,7 +4439,7 @@ async def download_tarjas_resumen_horas_excel(
     ws.column_dimensions["C"].width = 18
     for i in range(len(dates) + 1):
         ws.column_dimensions[openpyxl.utils.get_column_letter(4 + i)].width = 12
-    return _excel_response(wb, f"tarjas_horas_{fecha_inicio}_{fecha_termino}.xlsx")
+    return _excel_response(wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx"))
 
 
 @router.get("/api/tarjas/resumen-persona-tractorista/download-excel")
@@ -4486,13 +4482,16 @@ async def download_tarjas_resumen_persona_tractorista_excel(
     headers = (
         ["Trabajador", "Contratista", "Máquina", "Horas extra"]
         + [datetime.date.fromisoformat(d).strftime("%d/%m/%Y") for d in dates]
-        + ["Total"]
+        + ["Subtotal", "Total"]
     )
     _apply_header(ws, headers)
     total_fill = PatternFill("solid", fgColor="D6E4F0")
     money = "#,##0"
     date_totals = {d: 0.0 for d in dates}
+    overall_sub = 0.0
     overall = 0.0
+    sub_col = 5 + len(dates)
+    tot_col = sub_col + 1
     row_num = 2
     for g in groups:
         for entry in g["row_list"]:
@@ -4500,20 +4499,21 @@ async def download_tarjas_resumen_persona_tractorista_excel(
             ws.cell(row_num, 2, g["contratista"] or None)
             ws.cell(row_num, 3, entry["maquina"] or None)
             ws.cell(row_num, 4, entry["horas_extras"] if entry["horas_extras"] != "" else None)
-            row_marked = False
             for col, d in enumerate(dates, 5):
                 v = entry["by_date"].get(d, 0)
-                starred = bool((entry.get("descuento") or {}).get(d)) and v
-                if starred:
-                    row_marked = True
                 c = ws.cell(row_num, col, v if v else None)
                 if v:
-                    c.number_format = money + '"*"' if starred else money
+                    c.number_format = money
                     date_totals[d] += v
-            tc = ws.cell(row_num, 5 + len(dates), entry["total"])
-            tc.number_format = money + '"*"' if row_marked and entry["total"] else money
+            sc = ws.cell(row_num, sub_col, entry.get("subtotal") or 0)
+            sc.number_format = money
+            sc.fill = total_fill
+            sc.font = Font(bold=True)
+            tc = ws.cell(row_num, tot_col, entry["total"])
+            tc.number_format = money
             tc.fill = total_fill
             tc.font = Font(bold=True)
+            overall_sub += float(entry.get("subtotal") or 0)
             overall += entry["total"]
             row_num += 1
     ws.cell(row_num, 1, "Suma total")
@@ -4524,16 +4524,20 @@ async def download_tarjas_resumen_persona_tractorista_excel(
             c.number_format = money
         c.font = Font(bold=True)
         c.fill = total_fill
-    tot = ws.cell(row_num, 5 + len(dates), overall)
+    sub = ws.cell(row_num, sub_col, overall_sub)
+    sub.number_format = money
+    sub.font = Font(bold=True)
+    sub.fill = total_fill
+    tot = ws.cell(row_num, tot_col, overall)
     tot.number_format = money
     tot.font = Font(bold=True)
     tot.fill = total_fill
     for col, w in zip("ABCD", [28, 24, 18, 14]):
         ws.column_dimensions[col].width = w
-    for i in range(len(dates) + 1):
-        ws.column_dimensions[openpyxl.utils.get_column_letter(5 + i)].width = 14
+    for i in range(len(dates) + 2):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(5 + i)].width = 16
     return _excel_response(
-        wb, f"tarjas_tractorista_{fecha_inicio}_{fecha_termino}.xlsx"
+        wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     )
 
 
@@ -4548,7 +4552,8 @@ def _build_resumen_persona_tractorista_html(
     maquina: str | None = None,
 ) -> str:
     """Same pivot as the screen (Trabajador, Contratista, Máquina, Horas extra,
-    dates DD/MM/YYYY, Total). Shared by standalone PDF and bulk /reportes."""
+    dates DD/MM/YYYY, Subtotal, Total). Shared by standalone
+    PDF and bulk /reportes."""
     where, params = _resumen_persona_tractorista_where(
         cur,
         fecha_inicio,
@@ -4563,7 +4568,7 @@ def _build_resumen_persona_tractorista_html(
     dates, groups = _pivot_resumen_persona_tractorista(rows)
     _check_pivot_date_range(dates, "Resumen tractorista")
     w = _pivot_col_widths(
-        {"worker": 16, "cont": 16, "maq": 10, "hextra": 8, "total": 10},
+        {"worker": 14, "cont": 14, "maq": 9, "hextra": 7, "subtotal": 10, "total": 12},
         len(dates),
     )
     date_headers = "".join(
@@ -4571,6 +4576,7 @@ def _build_resumen_persona_tractorista_html(
         for d in dates
     )
     date_totals = {d: 0.0 for d in dates}
+    overall_sub = 0.0
     overall = 0.0
     rows_html = ""
     for g in groups:
@@ -4591,26 +4597,20 @@ def _build_resumen_persona_tractorista_html(
                 f'<td style="{w["maq"]}">{maq}</td>'
                 f'<td style="{w["hextra"]}">{hextra}</td>'
             )
-            row_marked = False
             for d in dates:
                 v = entry["by_date"].get(d, 0)
-                starred = bool((entry.get("descuento") or {}).get(d)) and v
-                if starred:
-                    row_marked = True
                 if v:
                     date_totals[d] += v
-                    tint = "background-color:#f4faf5;" if starred else ""
-                    star = "*" if starred else ""
                     rows_html += (
-                        f'<td class="num" style="{w["date"]};{tint}">{_fmt_clp(v)}{star}</td>'
+                        f'<td class="num" style="{w["date"]}">{_fmt_clp(v)}</td>'
                     )
                 else:
                     rows_html += f'<td class="num" style="{w["date"]}">0</td>'
-            total_star = "*" if row_marked and entry["total"] else ""
-            total_tint = "background-color:#f4faf5;" if total_star else ""
             rows_html += (
-                f'<td class="total" style="{w["total"]};{total_tint}">{_fmt_clp(entry["total"])}{total_star}</td></tr>'
+                f'<td class="num" style="{w["subtotal"]}">{_fmt_clp(entry.get("subtotal") or 0)}</td>'
+                f'<td class="total" style="{w["total"]}">{_fmt_clp(entry["total"])}</td></tr>'
             )
+            overall_sub += float(entry.get("subtotal") or 0)
             overall += entry["total"]
     foot_dates = "".join(
         f'<td class="total" style="{w["date"]}">'
@@ -4631,7 +4631,6 @@ def _build_resumen_persona_tractorista_html(
     return f"""
     {header}
     {_cumple_pdf_note()}
-    <p class="pdf-note">El * marca el monto que ya tiene el 10% de descuento. Si no hay monto, no se marca.</p>
     <table class="pivot-wide" style="{w['table']}"><thead>
       <tr>
         <th style="{w['worker']}">Trabajador</th>
@@ -4639,12 +4638,14 @@ def _build_resumen_persona_tractorista_html(
         <th style="{w['maq']}">Máquina</th>
         <th style="{w['hextra']}">Horas extra</th>
         {date_headers}
+        <th class="num" style="{w['subtotal']}">Subtotal</th>
         <th class="num" style="{w['total']}">Total</th>
       </tr>
     </thead><tbody>{rows_html}</tbody>
     <tfoot><tr>
       <td colspan="4">Suma total</td>
       {foot_dates}
+      <td class="num" style="{w['subtotal']}">{_fmt_clp(overall_sub)}</td>
       <td class="total" style="{w['total']}">{_fmt_clp(overall)}</td>
     </tr></tfoot></table>
     """
@@ -4687,7 +4688,7 @@ async def download_tarjas_resumen_persona_tractorista_pdf(
     {body}
     </body></html>"""
     return _render_pdf(
-        html, f"resumen_tractorista_{fecha_inicio}_{fecha_termino}.pdf"
+        html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf")
     )
 
 
@@ -4860,7 +4861,7 @@ async def download_tarjas_resumen_persona_pdf(
     <style>{_PDF_CSS}</style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"resumen_persona_{fecha_inicio}_{fecha_termino}.pdf")
+    return _render_pdf(html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf"))
 
 
 def _build_general_html(
@@ -5042,7 +5043,7 @@ async def download_tarjas_general_pdf(
     <style>{_PDF_CSS}</style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"general_{fecha_inicio}_{fecha_termino}.pdf")
+    return _render_pdf(html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf"))
 
 
 def _build_detalle_html(
@@ -5219,7 +5220,7 @@ async def download_tarjas_detalle_pdf(
     <style>{_PDF_CSS}</style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"detalle_{fecha_inicio}_{fecha_termino}.pdf")
+    return _render_pdf(html, export_filename(empresa or campo, contratista, fecha_inicio, fecha_termino, "pdf"))
 
 
 def _build_contratista_html(
@@ -5449,7 +5450,7 @@ async def download_tarjas_contratista_pdf(
     <style>{_PDF_CSS}</style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"contratista_{fecha_inicio}_{fecha_termino}.pdf")
+    return _render_pdf(html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf"))
 
 
 def _build_resumen_horas_html(
@@ -5597,7 +5598,7 @@ async def download_tarjas_resumen_horas_pdf(
     <style>{_PDF_CSS}</style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"horas_{fecha_inicio}_{fecha_termino}.pdf")
+    return _render_pdf(html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf"))
 
 
 # ===========================================================================
@@ -5766,11 +5767,11 @@ async def download_tarjas_jornadas_trabajador_excel(
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
-    filename = f"jornadas_trabajador_{fecha_inicio}_{fecha_termino}.xlsx"
+    filename = export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
@@ -5857,7 +5858,7 @@ async def download_tarjas_jornadas_trabajador_pdf(
     </style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"jornadas_trabajador_{fecha_inicio}_{fecha_termino}.pdf")
+    return _render_pdf(html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf"))
 
 
 # ===========================================================================
@@ -6058,7 +6059,7 @@ async def download_tarjas_bono_mensual_excel(
     for col, w in zip("ABCDEFGHI", [26, 14, 28, 20, 10, 22, 12, 14, 14]):
         ws.column_dimensions[col].width = w
 
-    return _excel_response(wb, f"bonos_mensuales_{mes}.xlsx")
+    return _excel_response(wb, export_filename(empresa or campo, contratista, mes, mes, "xlsx"))
 
 
 def _build_bono_mensual_html(
@@ -6174,7 +6175,7 @@ async def download_tarjas_bono_mensual_pdf(
     </style></head><body>
     {body}
     </body></html>"""
-    return _render_pdf(html, f"bonos_mensuales_{mes}.pdf")
+    return _render_pdf(html, export_filename(empresa or campo, contratista, mes, mes, "pdf"))
 
 
 # ===========================================================================
@@ -6569,7 +6570,7 @@ async def download_tarjas_hora_ponderada_excel(
         ws.column_dimensions[get_column_letter(idx)].width = w
 
     return _excel_response(
-        wb, f"tarjas_hora_ponderada_9h_{fecha_inicio}_{fecha_termino}.xlsx"
+        wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     )
 
 
@@ -6737,7 +6738,7 @@ async def download_tarjas_hora_ponderada_pdf(
     {body}
     </body></html>"""
     return _render_pdf(
-        html, f"hora_ponderada_9h_{fecha_inicio}_{fecha_termino}.pdf"
+        html, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "pdf")
     )
 
 
@@ -6978,12 +6979,9 @@ async def export_tarjas_notas_odoo(
     wb.save(buf)
     buf.seek(0)
 
-    filename = (
-        f"odoo_nota_{contratista.replace(' ', '_')}_{campo.replace(' ', '_')}"
-        f"_{fecha_inicio}_{fecha_termino}.xlsx"
-    )
+    filename = export_filename(campo, contratista, fecha_inicio, fecha_termino, "xlsx")
     response_headers = {
-        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Content-Disposition": content_disposition(filename),
         "Access-Control-Expose-Headers": "X-Excluded-Amount",
     }
     if excluded_amount > 0:
@@ -7208,6 +7206,7 @@ async def get_tarjas_tractorista_preview(
                        cuartel_cc::text,
                        labor,
                        SUM(monto) AS monto,
+                       SUM(monto_bruto) AS monto_bruto,
                        BOOL_OR(con_descuento) AS con_descuento
                 FROM {source} n
                 GROUP BY fecha::date, cuartel_cc, labor
@@ -7215,8 +7214,8 @@ async def get_tarjas_tractorista_preview(
                 (fecha_inicio, fecha_termino, contratista, campo),
             )
             net_by_line = {
-                (fecha, cc, labor): (float(monto or 0), bool(flag))
-                for fecha, cc, labor, monto, flag in cur.fetchall()
+                (fecha, cc, labor): (float(monto or 0), bool(flag), float(bruto or 0))
+                for fecha, cc, labor, monto, bruto, flag in cur.fetchall()
             }
     finally:
         conn.close()
@@ -7230,10 +7229,12 @@ async def get_tarjas_tractorista_preview(
         if net is not None:
             total = net[0]
             flagged = net[1]
+            subtotal = net[2]
             precio = round(total / horas, 2) if horas else None
         else:
             precio = float(r[6]) if r[6] is not None else None
             total = (float(r[5] or 0) * float(r[6] or 0)) if r[6] is not None else None
+            subtotal = total
             flagged = False
         total_horas += float(r[5] or 0)
         total_monto += float(total or 0)
@@ -7245,6 +7246,7 @@ async def get_tarjas_tractorista_preview(
                 "labor": r[4],
                 "horas": horas,
                 "precio_hora": precio,
+                "subtotal": subtotal,
                 "total": total,
                 "con_descuento": flagged and bool(total),
                 "product_id": r[7],
@@ -7373,14 +7375,11 @@ async def export_tarjas_tractorista_odoo(
     wb.save(buf)
     buf.seek(0)
 
-    filename = (
-        f"odoo_tractorista_{contratista.replace(' ', '_')}_{campo.replace(' ', '_')}"
-        f"_{fecha_inicio}_{fecha_termino}.xlsx"
-    )
+    filename = export_filename(campo, contratista, fecha_inicio, fecha_termino, "xlsx")
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
@@ -7417,6 +7416,7 @@ def _fetch_tractorista_pivot_rows(
                 trabajador,
                 labor,
                 SUM(monto) AS monto,
+                SUM(monto_bruto) AS monto_bruto,
                 BOOL_OR(con_descuento) AS con_descuento
             FROM {source} n
             GROUP BY fecha::date, trabajador, labor
@@ -7439,10 +7439,15 @@ def _build_tractorista_pivot(rows: list[dict]) -> dict:
     columns = sorted({_col(r) for r in rows})
     matrix = {d: {c: 0.0 for c in columns} for d in dates}
     descuento = {d: {c: False for c in columns} for d in dates}
+    date_subtotal = {d: 0.0 for d in dates}
     for r in rows:
         col = _col(r)
         amount = float(r["monto"] or 0)
+        gross = r.get("monto_bruto")
+        if gross is None:
+            gross = amount
         matrix[r["fecha"]][col] += amount
+        date_subtotal[r["fecha"]] += float(gross or 0)
         if r.get("con_descuento") and amount:
             descuento[r["fecha"]][col] = True
     col_totals = {c: sum(matrix[d][c] for d in dates) for c in columns}
@@ -7455,6 +7460,8 @@ def _build_tractorista_pivot(rows: list[dict]) -> dict:
         "descuento": descuento,
         "col_totals": col_totals,
         "date_totals": date_totals,
+        "date_subtotal": date_subtotal,
+        "subtotal_total": sum(date_subtotal.values()),
         "grand_total": grand_total,
     }
 
@@ -7516,7 +7523,7 @@ async def pivot_tarjas_tractorista_excel(
     header_font = Font(color="FFFFFF", bold=True, size=10)
     bold_font   = Font(bold=True)
 
-    all_columns = pivot["columns"] + ["Suma total"]
+    all_columns = pivot["columns"] + ["Subtotal", "Total"]
 
     # Header row
     ws.cell(1, 1, "Fecha").font = header_font
@@ -7540,9 +7547,15 @@ async def pivot_tarjas_tractorista_excel(
         for col_idx, col_name in enumerate(pivot["columns"], start=2):
             value = int(pivot["matrix"][fecha][col_name])
             cell = ws.cell(row_idx, col_idx, value)
-            marked = bool(pivot["descuento"][fecha][col_name]) and value
-            cell.number_format = '$#,##0"*"' if marked else '$#,##0'
+            cell.number_format = '$#,##0'
             cell.alignment = Alignment(horizontal="right")
+        sub_cell = ws.cell(
+            row_idx, len(pivot["columns"]) + 2, int(round(pivot["date_subtotal"][fecha]))
+        )
+        sub_cell.number_format = '$#,##0'
+        sub_cell.alignment = Alignment(horizontal="right")
+        sub_cell.fill = total_fill
+        sub_cell.font = bold_font
         total_cell = ws.cell(row_idx, len(all_columns) + 1, int(pivot["date_totals"][fecha]))
         total_cell.number_format = '$#,##0'
         total_cell.alignment = Alignment(horizontal="right")
@@ -7559,6 +7572,13 @@ async def pivot_tarjas_tractorista_excel(
         cell.alignment = Alignment(horizontal="right")
         cell.fill = total_fill
         cell.font = bold_font
+    sub_grand = ws.cell(
+        row_idx, len(pivot["columns"]) + 2, int(round(pivot.get("subtotal_total") or 0))
+    )
+    sub_grand.number_format = '$#,##0'
+    sub_grand.alignment = Alignment(horizontal="right")
+    sub_grand.fill = total_fill
+    sub_grand.font = bold_font
     grand_cell = ws.cell(row_idx, len(all_columns) + 1, int(pivot["grand_total"]))
     grand_cell.number_format = '$#,##0'
     grand_cell.alignment = Alignment(horizontal="right")
@@ -7569,14 +7589,11 @@ async def pivot_tarjas_tractorista_excel(
     wb.save(buf)
     buf.seek(0)
 
-    filename = (
-        f"tractorista_operadores_{contratista.replace(' ', '_')}_{campo.replace(' ', '_')}"
-        f"_{fecha_inicio}_{fecha_termino}.xlsx"
-    )
+    filename = export_filename(campo, contratista, fecha_inicio, fecha_termino, "xlsx")
     return StreamingResponse(
         buf,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
@@ -7584,18 +7601,16 @@ async def pivot_tarjas_tractorista_excel(
 # one 3.5% of the page, which is narrower than a single word, so xhtml2pdf
 # stacks the header one or two letters per line. A column has to stay wide
 # enough for a name; extra operators go on another table.
-_OPERATOR_PIVOT_FECHA_PCT = 12.0
-_OPERATOR_PIVOT_TOTAL_PCT = 12.0
+_OPERATOR_PIVOT_FECHA_PCT = 10.0
+_OPERATOR_PIVOT_SUBTOTAL_PCT = 9.0
+_OPERATOR_PIVOT_TOTAL_PCT = 9.0
 _OPERATOR_PIVOT_MIN_COL_PCT = 12.0
 
 
-def _tractorista_oc_money_html(fmt, amount, flagged, style: str) -> str:
-    """One purchase-order amount. The star sits on the net that already lost 10%."""
+def _tractorista_oc_money_html(fmt, amount, _flagged, style: str) -> str:
+    """One purchase-order amount. The 10% lives in Subtotal / Total."""
     value = float(amount or 0)
-    marked = bool(flagged) and value
-    tint = "background-color:#f4faf5;" if marked else ""
-    star = "*" if marked else ""
-    return f'<td class="num" style="{style};{tint}">{fmt(value)}{star}</td>'
+    return f'<td class="num" style="{style}">{fmt(value)}</td>'
 
 
 def _operator_pivot_header(column: str) -> str:
@@ -7608,7 +7623,12 @@ def _operator_pivot_header(column: str) -> str:
 
 
 def _operator_pivot_column_groups(columns: list[str]) -> list[list[str]]:
-    remaining = 100.0 - _OPERATOR_PIVOT_FECHA_PCT - _OPERATOR_PIVOT_TOTAL_PCT
+    remaining = (
+        100.0
+        - _OPERATOR_PIVOT_FECHA_PCT
+        - _OPERATOR_PIVOT_SUBTOTAL_PCT
+        - _OPERATOR_PIVOT_TOTAL_PCT
+    )
     per_table = max(1, int(remaining // _OPERATOR_PIVOT_MIN_COL_PCT))
     if not columns:
         return []
@@ -7616,10 +7636,16 @@ def _operator_pivot_column_groups(columns: list[str]) -> list[list[str]]:
 
 
 def _operator_pivot_widths(n_columns: int) -> dict[str, str]:
-    op = (100.0 - _OPERATOR_PIVOT_FECHA_PCT - _OPERATOR_PIVOT_TOTAL_PCT) / n_columns
+    fixed = (
+        _OPERATOR_PIVOT_FECHA_PCT
+        + _OPERATOR_PIVOT_SUBTOTAL_PCT
+        + _OPERATOR_PIVOT_TOTAL_PCT
+    )
+    op = (100.0 - fixed) / n_columns
     return {
         "fecha": f"width:{_OPERATOR_PIVOT_FECHA_PCT}%",
         "op": f"width:{op:.2f}%",
+        "subtotal": f"width:{_OPERATOR_PIVOT_SUBTOTAL_PCT}%",
         "total": f"width:{_OPERATOR_PIVOT_TOTAL_PCT}%",
         "table": "width:100%",
     }
@@ -7656,6 +7682,7 @@ def _tractorista_operator_pivot_html(pivot: dict, fmt) -> str:
             )
             body += (
                 f'<tr><td style="{widths["fecha"]}">{d_fmt}</td>{cells}'
+                f'<td class="num" style="{widths["subtotal"]}">{fmt(pivot["date_subtotal"][d])}</td>'
                 f'<td class="num" style="{widths["total"]}">{fmt(pivot["date_totals"][d])}</td></tr>'
             )
         totals = "".join(
@@ -7667,11 +7694,13 @@ def _tractorista_operator_pivot_html(pivot: dict, fmt) -> str:
         <table class="data op-pivot" style="{widths["table"]};border-collapse:collapse;font-size:8pt;table-layout:fixed;margin-top:10px">
           <thead><tr>
             <th style="{widths["fecha"]}">Fecha</th>{heads}
+            <th class="num" style="{widths["subtotal"]}">Subtotal</th>
             <th class="num" style="{widths["total"]}">Total</th>
           </tr></thead>
           <tbody>{body}
             <tr style="background:#1e293b;color:#fff">
               <td style="{widths["fecha"]};font-weight:bold">TOTAL</td>{totals}
+              <td class="num" style="{widths["subtotal"]};font-weight:bold">{fmt(pivot.get("subtotal_total") or 0)}</td>
               <td class="num" style="{widths["total"]};font-weight:bold">{fmt(pivot["grand_total"])}</td>
             </tr>
           </tbody>
@@ -7720,6 +7749,7 @@ async def download_tarjas_tractorista_pdf(
                     maquina,
                     SUM(horas_trabajadas)    AS horas,
                     SUM(monto)               AS monto,
+                    SUM(monto_bruto)         AS subtotal,
                     BOOL_OR(con_descuento)   AS con_descuento
                 FROM {source} n
                 GROUP BY fecha::date, trabajador, labor, maquina, horas_trabajadas
@@ -7750,28 +7780,35 @@ async def download_tarjas_tractorista_pdf(
         by_date[r["fecha"]].append(r)
 
     rows_html = ""
+    grand_subtotal = 0.0
     grand_total = 0.0
     for fecha, day_rows in sorted(by_date.items()):
         fecha_fmt = datetime.date.fromisoformat(fecha).strftime("%d/%m/%Y")
-        day_total = sum(float(r["monto"] or 0) for r in day_rows)
-        grand_total += day_total
         for i, r in enumerate(day_rows):
             monto = float(r["monto"] or 0)
+            bruto = r.get("subtotal")
+            if bruto is None:
+                bruto = monto
+            bruto = float(bruto or 0)
+            grand_subtotal += bruto
+            grand_total += monto
             rows_html += (
                 f'<tr>'
-                f'<td style="width:10%">{"<b>" + fecha_fmt + "</b>" if i == 0 else ""}</td>'
-                f'<td style="width:22%">{_escape_html(r["trabajador"] or "")}</td>'
-                f'<td style="width:20%">{_escape_html(r["labor"] or "")}</td>'
-                f'<td class="num" style="width:10%">{fmt_horas(r["horas"])}</td>'
-                f'<td style="width:20%">{_escape_html(r["maquina"] or "–")}</td>'
-                f'{_tractorista_oc_money_html(fmt, monto, r.get("con_descuento"), "width:18%")}'
+                f'<td style="width:9%">{"<b>" + fecha_fmt + "</b>" if i == 0 else ""}</td>'
+                f'<td style="width:18%">{_escape_html(r["trabajador"] or "")}</td>'
+                f'<td style="width:16%">{_escape_html(r["labor"] or "")}</td>'
+                f'<td class="num" style="width:8%">{fmt_horas(r["horas"])}</td>'
+                f'<td style="width:16%">{_escape_html(r["maquina"] or "–")}</td>'
+                f'<td class="num" style="width:16%">{fmt(bruto)}</td>'
+                f'{_tractorista_oc_money_html(fmt, monto, r.get("con_descuento"), "width:17%")}'
                 f'</tr>'
             )
 
     rows_html += (
         f'<tr style="background:#1e293b;color:#fff">'
         f'<td colspan="5" style="text-align:right;font-weight:bold">TOTAL</td>'
-        f'<td class="num" style="width:18%;font-weight:bold">{fmt(grand_total)}</td>'
+        f'<td class="num" style="width:16%;font-weight:bold">{fmt(grand_subtotal)}</td>'
+        f'<td class="num" style="width:17%;font-weight:bold">{fmt(grand_total)}</td>'
         f'</tr>'
     )
 
@@ -7820,29 +7857,25 @@ async def download_tarjas_tractorista_pdf(
           {cc_line}
           <div class="sub">{fi_fmt} al {ft_fmt}</div>
           <div class="sub">{_escape_html(_CUMPLE_NOTA)}</div>
-          <div class="sub">El * marca el monto que ya tiene el 10% de descuento. Si no hay monto, no se marca.</div>
         </td>
       </tr>
     </table>
     <table class="data">
       <thead><tr>
-        <th style="width:10%">Fecha</th>
-        <th style="width:22%">Trabajador</th>
-        <th style="width:20%">Labor</th>
-        <th class="num" style="width:10%">Horas</th>
-        <th style="width:20%">Máquina</th>
-        <th class="num" style="width:18%">Total a pagar</th>
+        <th style="width:9%">Fecha</th>
+        <th style="width:18%">Trabajador</th>
+        <th style="width:16%">Labor</th>
+        <th class="num" style="width:8%">Horas</th>
+        <th style="width:16%">Máquina</th>
+        <th class="num" style="width:16%">Subtotal</th>
+        <th class="num" style="width:17%">Total</th>
       </tr></thead>
       <tbody>{rows_html}</tbody>
     </table>
     {'<div class="section-title">Tabla por operador</div>' + pivot_html if pivot_html else ''}
     </body></html>"""
 
-    cc_slug = f"_cc{cc.replace(' ', '')}" if cc else ""
-    filename = (
-        f"tractorista_{contratista.replace(' ', '_')}_{campo.replace(' ', '_')}"
-        f"{cc_slug}_{fecha_inicio}_{fecha_termino}.pdf"
-    )
+    filename = export_filename(campo, contratista, fecha_inicio, fecha_termino, "pdf")
     return _render_pdf(html, filename)
 
 
@@ -8055,14 +8088,11 @@ async def notas_print_pdf(
     buf = io.BytesIO()
     pisa.CreatePDF(io.StringIO(html), dest=buf)
     buf.seek(0)
-    filename = (
-        f"nota_{contratista.replace(' ', '_')}_{(campo or 'all').replace(' ', '_')}"
-        f"_{fecha_inicio}_{fecha_termino}.pdf"
-    )
+    filename = export_filename(campo, contratista, fecha_inicio, fecha_termino, "pdf")
     return StreamingResponse(
         buf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename, inline=True)},
     )
 
 
@@ -8751,11 +8781,11 @@ async def download_tarjas_registros_campo_excel(
     output = io.BytesIO()
     wb.save(output)
     output.seek(0)
-    filename = f"registros_campo_{fecha_inicio}_{fecha_termino}.xlsx"
+    filename = export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     return StreamingResponse(
         output,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename)},
     )
 
 
