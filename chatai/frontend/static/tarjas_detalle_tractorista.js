@@ -3,6 +3,7 @@
 const fmtCLP = new Intl.NumberFormat('es-CL', {
   style: 'currency', currency: 'CLP', maximumFractionDigits: 0
 });
+const TOTAL_NOTE = '<span class="tdt-desc-how">considera descuento de antigüedad (5 años)</span>';
 
 function esc(str) {
   return String(str ?? '')
@@ -207,7 +208,7 @@ function renderOnePivot(p) {
             <th class="th-estado" rowspan="3">Estado</th>
             <th class="th-contratista" colspan="${nCols}">${esc(p.contratista)}</th>
             <th class="th-subtotal" rowspan="3">Subtotal</th>
-            <th class="th-total" rowspan="3">Total</th>
+            <th class="th-total" rowspan="3">Total${TOTAL_NOTE}</th>
           </tr>
           <tr>${workerRow}</tr>
           <tr>${laborRow}</tr>
@@ -215,7 +216,7 @@ function renderOnePivot(p) {
         <tbody>${body}</tbody>
         <tfoot>
           <tr>
-            <td colspan="2">Suma total</td>
+            <td colspan="2">Suma total${TOTAL_NOTE}</td>
             ${foot}
             <td class="num tdt-subtotal">${fmtCLP.format(p.subtotal_total || 0)}</td>
             <td class="num cell-total">${fmtCLP.format(p.grand_total)}</td>

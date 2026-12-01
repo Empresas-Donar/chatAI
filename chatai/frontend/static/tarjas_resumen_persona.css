@@ -104,7 +104,7 @@
   background: #d97c0e;
   color: #fff;
   text-align: right;
-  min-width: 100px;
+  min-width: 16rem;
   font-weight: 800;
 }
 
@@ -168,12 +168,17 @@
   color: var(--text);
   background: #fef3c7;
 }
-.trp-pivot th .tdt-desc-how {
+.trp-pivot thead th.th-total { white-space: normal; }
+.trp-pivot th .tdt-desc-how,
+.trp-pivot tfoot .tdt-desc-how {
   display: block;
   margin-top: 2px;
   font-size: 10px;
   font-weight: 600;
+  white-space: normal;
 }
+.trp-pivot thead .tdt-desc-how { color: #fff8e7; }
+.trp-pivot tfoot .tdt-desc-how { color: #6b5420; }
 
 /* Empty state */
 .trp-empty {

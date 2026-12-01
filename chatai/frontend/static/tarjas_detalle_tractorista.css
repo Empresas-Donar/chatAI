@@ -106,7 +106,7 @@
   line-height: 1.25;
 }
 .tdt-pivot thead th.th-subtotal { min-width: 7rem; }
-.tdt-pivot thead th.th-total { min-width: 9rem; }
+.tdt-pivot thead th.th-total { min-width: 16rem; }
 .tdt-pivot thead th.th-descuento { min-width: 8.5rem; }
 .tdt-pivot thead th.th-descuento .tdt-desc-how,
 .tdt-pivot thead th.th-total .tdt-desc-how {
@@ -115,6 +115,14 @@
   font-size: 10px;
   font-weight: 600;
   color: #f3e2b0;
+}
+.tdt-pivot tfoot .tdt-desc-how {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b5420;
+  white-space: normal;
 }
 .tdt-pivot td.tdt-desc-col {
   color: #1b5e20;

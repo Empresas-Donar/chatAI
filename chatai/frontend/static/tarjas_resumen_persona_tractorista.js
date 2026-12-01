@@ -3,6 +3,7 @@
 const fmtCLP = new Intl.NumberFormat('es-CL', {
   style: 'currency', currency: 'CLP', maximumFractionDigits: 0
 });
+const TOTAL_NOTE = '<span class="tdt-desc-how">considera descuento de antigüedad (5 años)</span>';
 
 function esc(s) {
   return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
@@ -161,7 +162,7 @@ function renderPivot(rows) {
   hdr += '<th class="th-fixed">Horas extra</th>';
   dates.forEach(d => { hdr += `<th class="th-date">${formatShortDate(d)}</th>`; });
   hdr += '<th class="th-subtotal">Subtotal</th>';
-  hdr += '<th class="th-total">Total</th>';
+  hdr += `<th class="th-total">Total${TOTAL_NOTE}</th>`;
   hdr += '</tr>';
 
   thead.innerHTML = superHdr + hdr;
@@ -204,7 +205,7 @@ function renderPivot(rows) {
 
   document.getElementById('pivot-tbody').innerHTML = html;
 
-  let foot = '<tr class="trp-grand-total"><td colspan="4">Suma total</td>';
+  let foot = `<tr class="trp-grand-total"><td colspan="4">Suma total${TOTAL_NOTE}</td>`;
   dates.forEach(d => {
     foot += `<td class="cell-total">${dateTotals[d] ? fmtCLP.format(dateTotals[d]) : ''}</td>`;
   });

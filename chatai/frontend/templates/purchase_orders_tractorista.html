@@ -16,7 +16,7 @@
 {% endblock %}
 
 {% block head_extra %}
-<link rel="stylesheet" href="/static/purchase_orders.css?v={{ static_v }}&f=2" />
+<link rel="stylesheet" href="/static/purchase_orders.css?v={{ static_v }}&f=3" />
 {% endblock %}
 
 {% block body %}
@@ -63,6 +63,7 @@
           <span class="oc-date-val" id="doc-date-to"></span>
         </div>
         <div class="oc-grand-total" id="doc-grand-total"></div>
+        <p class="oc-total-note">considera descuento de antigüedad (5 años)</p>
       </div>
     </div>
 
@@ -150,5 +151,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/purchase_orders_tractorista.js?v={{ static_v }}&r=6"></script>
+<script src="/static/purchase_orders_tractorista.js?v={{ static_v }}&r=7"></script>
 {% endblock %}

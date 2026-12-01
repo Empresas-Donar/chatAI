@@ -107,6 +107,8 @@ async function queryData() {
 function show(id) { document.getElementById(id).style.display = ''; }
 function hide(id) { document.getElementById(id).style.display = 'none'; }
 
+const TOTAL_NOTE = '<span class="tdt-desc-how">considera descuento de antigüedad (5 años)</span>';
+
 function moneyTd(amount) {
   return `<td class="num">${fmtCLP.format(Number(amount || 0))}</td>`;
 }
@@ -121,7 +123,7 @@ function renderLaborTable(rows) {
   const sub = rows.reduce((s, r) => s + Number(r.subtotal || 0), 0);
   const sum = rows.reduce((s, r) => s + Number(r.total || 0), 0);
   document.getElementById('labor-tfoot').innerHTML = `<tr>
-    <td>Suma total</td><td></td>
+    <td>Suma total${TOTAL_NOTE}</td><td></td>
     <td class="num">${fmtCLP.format(sub)}</td>
     <td class="num">${fmtCLP.format(sum)}</td>
   </tr>`;
@@ -138,7 +140,7 @@ function renderRanking(rows) {
   const sub = rows.reduce((s, r) => s + Number(r.subtotal || 0), 0);
   const sum = rows.reduce((s, r) => s + Number(r.total || 0), 0);
   document.getElementById('ranking-tfoot').innerHTML = `<tr>
-    <td colspan="3">Suma total</td>
+    <td colspan="3">Suma total${TOTAL_NOTE}</td>
     <td class="num">${fmtCLP.format(sub)}</td>
     <td class="num">${fmtCLP.format(sum)}</td>
   </tr>`;

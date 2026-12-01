@@ -9,10 +9,14 @@
   border-top: 2px solid #ea8c1e;
 }
 .tg-table tfoot td.num { text-align: right; }
-.tg-table th .tdt-desc-how {
+.tg-table thead th.num { white-space: normal; }
+.tg-table th .tdt-desc-how,
+.tg-table tfoot .tdt-desc-how {
   display: block;
   margin-top: 2px;
   font-size: 10px;
   font-weight: 600;
-  color: var(--text-muted);
+  white-space: normal;
 }
+.tg-table th .tdt-desc-how { color: #fff8e7; }
+.tg-table tfoot .tdt-desc-how { color: #6b5420; }

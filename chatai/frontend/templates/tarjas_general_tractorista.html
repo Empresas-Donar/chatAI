@@ -28,7 +28,7 @@
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="/static/tarjas_general.css?v={{ static_v }}" />
-<link rel="stylesheet" href="/static/tarjas_general_tractorista.css?v={{ static_v }}&f=2" />
+<link rel="stylesheet" href="/static/tarjas_general_tractorista.css?v={{ static_v }}&f=3" />
 <link rel="stylesheet" href="/static/tarjas_print.css?v={{ static_v }}" />
 {% endblock %}
 
@@ -58,7 +58,7 @@
             <th>Labor</th>
             <th class="num">Promedio</th>
             <th class="num">Subtotal</th>
-            <th class="num">Total</th>
+            <th class="num">Total<span class="tdt-desc-how">considera descuento de antigüedad (5 años)</span></th>
           </tr>
         </thead>
         <tbody id="labor-tbody"></tbody>
@@ -75,7 +75,7 @@
             <th>Contratista</th>
             <th class="num">Promedio</th>
             <th class="num">Subtotal</th>
-            <th class="num">Total</th>
+            <th class="num">Total<span class="tdt-desc-how">considera descuento de antigüedad (5 años)</span></th>
           </tr>
         </thead>
         <tbody id="ranking-tbody"></tbody>
@@ -103,5 +103,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/tarjas_general_tractorista.js?v={{ static_v }}&c=4"></script>
+<script src="/static/tarjas_general_tractorista.js?v={{ static_v }}&c=5"></script>
 {% endblock %}

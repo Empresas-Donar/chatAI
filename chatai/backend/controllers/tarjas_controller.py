@@ -559,10 +559,38 @@ table.detalle-tract-pivot tfoot td { font-weight: bold; background: #e8eef4; }
 _CUMPLE_NOTA = (
     "Cumple: el tractor tiene más de 5 años y por eso se descuenta el 10%."
 )
+# Short line that sits on every tractorista Total (screen, PDF, Excel).
+_TOTAL_ANTIGUEDAD_NOTA = "considera descuento de antigüedad (5 años)"
 
 
 def _cumple_pdf_note() -> str:
     return f'<p class="pdf-note">{_escape_html(_CUMPLE_NOTA)}</p>'
+
+
+def _total_antiguedad_html() -> str:
+    return (
+        '<br><span style="font-size:6.5pt;font-weight:normal">'
+        f"{_escape_html(_TOTAL_ANTIGUEDAD_NOTA)}</span>"
+    )
+
+
+def _excel_total_header() -> str:
+    return f"Total\n{_TOTAL_ANTIGUEDAD_NOTA}"
+
+
+def _excel_suma_label() -> str:
+    return f"Suma total\n{_TOTAL_ANTIGUEDAD_NOTA}"
+
+
+def _stamp_excel_total(ws, col: int, row: int = 1) -> None:
+    cell = ws.cell(row, col, _excel_total_header())
+    cell.alignment = Alignment(
+        horizontal="center", vertical="center", wrap_text=True
+    )
+    ws.row_dimensions[row].height = 36
+    letter = openpyxl.utils.get_column_letter(col)
+    if (ws.column_dimensions[letter].width or 0) < 28:
+        ws.column_dimensions[letter].width = 28
 
 
 # A Detalle Contratistas day cell is a CLP amount such as $31.700.
@@ -3885,7 +3913,7 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
     for col in range(3, 2 + n):
         _paint(ws.cell(start_row, col))
     _paint(ws.cell(start_row, sub_col), "Subtotal")
-    _paint(ws.cell(start_row, total_col), "Total")
+    _paint(ws.cell(start_row, total_col), _excel_total_header())
 
     ws.merge_cells(
         start_row=start_row, start_column=1, end_row=start_row + 2, end_column=1
@@ -3952,8 +3980,10 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
         tot.alignment = right
         row += 1
 
-    ws.cell(row, 1, "Suma total").font = bold
-    ws.cell(row, 1).fill = total_fill
+    suma = ws.cell(row, 1, _excel_suma_label())
+    suma.font = bold
+    suma.alignment = Alignment(vertical="center", wrap_text=True)
+    suma.fill = total_fill
     for i, c in enumerate(pivot["columns"]):
         cell = ws.cell(row, 2 + i, int(round(pivot["col_totals"][c["key"]])))
         cell.number_format = money
@@ -3975,7 +4005,7 @@ def _write_detalle_tractorista_excel_pivot(ws, pivot: dict, start_row: int) -> i
     for i in range(n):
         ws.column_dimensions[get_column_letter(2 + i)].width = 16
     ws.column_dimensions[get_column_letter(sub_col)].width = 16
-    ws.column_dimensions[get_column_letter(total_col)].width = 16
+    ws.column_dimensions[get_column_letter(total_col)].width = 28
     return row + 2
 
 
@@ -4042,13 +4072,13 @@ def _detalle_tractorista_pivot_table_html(pivot: dict) -> str:
           <th style="{w["fecha"]};background:#1F4E79;color:#ffffff">Fecha</th>
           {labor_ths}
           <th class="num" style="{w["subtotal"]};background:#1F4E79;color:#ffffff">Subtotal</th>
-          <th class="num" style="{w["total"]};background:#1F4E79;color:#ffffff">Total</th>
+          <th class="num" style="{w["total"]};background:#1F4E79;color:#ffffff">Total{_total_antiguedad_html()}</th>
         </tr>
       </thead>
       <tbody>{body}</tbody>
       <tfoot>
         <tr>
-          <td style="{w["fecha"]}">Suma total</td>
+          <td style="{w["fecha"]}">Suma total{_total_antiguedad_html()}</td>
           {foot}
           <td class="num" style="{w["subtotal"]}">{_fmt_clp(pivot.get("subtotal_total") or 0)}</td>
           <td class="num" style="{w["total"]}">{_fmt_clp(pivot["grand_total"])}</td>
@@ -4185,6 +4215,7 @@ async def download_tarjas_general_tractorista_excel(
     ws = wb.active
     ws.title = "Por labor"
     _apply_header(ws, ["Labor", "Promedio", "Subtotal", "Total"])
+    _stamp_excel_total(ws, 4)
     for i, r in enumerate(labor_summary, 2):
         ws.cell(i, 1, r["labor"])
         c2 = ws.cell(i, 2, float(r["avg_rate"] or 0))
@@ -4194,20 +4225,23 @@ async def download_tarjas_general_tractorista_excel(
         c4 = ws.cell(i, 4, float(r["total"] or 0))
         c4.number_format = money
     foot = 2 + len(labor_summary)
-    ws.cell(foot, 1, "Suma total")
+    ws.cell(foot, 1, _excel_suma_label()).alignment = Alignment(
+        vertical="center", wrap_text=True
+    )
     sub = ws.cell(foot, 3, sum(float(r.get("subtotal") or 0) for r in labor_summary))
     sub.number_format = money
     sub.font = Font(bold=True)
     tot = ws.cell(foot, 4, sum(float(r["total"] or 0) for r in labor_summary))
     tot.number_format = money
     tot.font = Font(bold=True)
-    for col, w in zip("ABCD", [32, 14, 14, 22]):
+    for col, w in zip("ABCD", [32, 14, 14, 28]):
         ws.column_dimensions[col].width = w
 
     ws2 = wb.create_sheet("Ranking")
     _apply_header(
         ws2, ["Trabajador", "Contratista", "Promedio", "Subtotal", "Total"]
     )
+    _stamp_excel_total(ws2, 5)
     for i, r in enumerate(person_ranking, 2):
         ws2.cell(i, 1, r["trabajador"])
         ws2.cell(i, 2, r["contratista"])
@@ -4218,14 +4252,16 @@ async def download_tarjas_general_tractorista_excel(
         c5 = ws2.cell(i, 5, float(r["total"] or 0))
         c5.number_format = money
     foot = 2 + len(person_ranking)
-    ws2.cell(foot, 1, "Suma total")
+    ws2.cell(foot, 1, _excel_suma_label()).alignment = Alignment(
+        vertical="center", wrap_text=True
+    )
     sub = ws2.cell(foot, 4, sum(float(r.get("subtotal") or 0) for r in person_ranking))
     sub.number_format = money
     sub.font = Font(bold=True)
     tot = ws2.cell(foot, 5, sum(float(r["total"] or 0) for r in person_ranking))
     tot.number_format = money
     tot.font = Font(bold=True)
-    for col, w in zip("ABCDE", [28, 28, 14, 14, 22]):
+    for col, w in zip("ABCDE", [28, 28, 14, 14, 28]):
         ws2.column_dimensions[col].width = w
     return _excel_response(
         wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
@@ -4305,9 +4341,9 @@ def _build_general_tractorista_html(
       <tr><th style="width:40%">Labor</th>
           <th class="num" style="width:20%">Promedio</th>
           <th class="num" style="width:20%">Subtotal</th>
-          <th class="num" style="width:20%">Total</th></tr>
+          <th class="num" style="width:20%">Total{_total_antiguedad_html()}</th></tr>
     </thead><tbody>{labor_rows}</tbody>
-    <tfoot><tr><td>Suma total</td><td></td>
+    <tfoot><tr><td>Suma total{_total_antiguedad_html()}</td><td></td>
       <td class="num">{money(labor_sub)}</td>
       <td class="total">{money(labor_sum)}</td></tr></tfoot></table>
     <h2 style="font-size:12pt;margin:16px 0 6px">Ranking por persona</h2>
@@ -4315,9 +4351,9 @@ def _build_general_tractorista_html(
       <tr><th style="width:28%">Trabajador</th><th style="width:28%">Contratista</th>
           <th class="num" style="width:14%">Promedio</th>
           <th class="num" style="width:15%">Subtotal</th>
-          <th class="num" style="width:15%">Total</th></tr>
+          <th class="num" style="width:15%">Total{_total_antiguedad_html()}</th></tr>
     </thead><tbody>{rank_rows}</tbody>
-    <tfoot><tr><td colspan="3">Suma total</td>
+    <tfoot><tr><td colspan="3">Suma total{_total_antiguedad_html()}</td>
       <td class="num">{money(rank_sub)}</td>
       <td class="total">{money(rank_sum)}</td></tr></tfoot></table>
     """
@@ -4502,9 +4538,10 @@ async def download_tarjas_resumen_persona_tractorista_excel(
     headers = (
         ["Trabajador", "Contratista", "Máquina", "Horas extra"]
         + [datetime.date.fromisoformat(d).strftime("%d/%m/%Y") for d in dates]
-        + ["Subtotal", "Total"]
+        + ["Subtotal", _excel_total_header()]
     )
     _apply_header(ws, headers)
+    _stamp_excel_total(ws, len(headers))
     total_fill = PatternFill("solid", fgColor="D6E4F0")
     money = "#,##0"
     date_totals = {d: 0.0 for d in dates}
@@ -4536,8 +4573,9 @@ async def download_tarjas_resumen_persona_tractorista_excel(
             overall_sub += float(entry.get("subtotal") or 0)
             overall += entry["total"]
             row_num += 1
-    ws.cell(row_num, 1, "Suma total")
-    ws.cell(row_num, 1).font = Font(bold=True)
+    suma = ws.cell(row_num, 1, _excel_suma_label())
+    suma.font = Font(bold=True)
+    suma.alignment = Alignment(vertical="center", wrap_text=True)
     for col, d in enumerate(dates, 5):
         c = ws.cell(row_num, col, date_totals[d] if date_totals[d] else None)
         if date_totals[d]:
@@ -4556,6 +4594,7 @@ async def download_tarjas_resumen_persona_tractorista_excel(
         ws.column_dimensions[col].width = w
     for i in range(len(dates) + 2):
         ws.column_dimensions[openpyxl.utils.get_column_letter(5 + i)].width = 16
+    ws.column_dimensions[openpyxl.utils.get_column_letter(tot_col)].width = 28
     return _excel_response(
         wb, export_filename(empresa, contratista, fecha_inicio, fecha_termino, "xlsx")
     )
@@ -4659,11 +4698,11 @@ def _build_resumen_persona_tractorista_html(
         <th style="{w['hextra']}">Horas extra</th>
         {date_headers}
         <th class="num" style="{w['subtotal']}">Subtotal</th>
-        <th class="num" style="{w['total']}">Total</th>
+        <th class="num" style="{w['total']}">Total{_total_antiguedad_html()}</th>
       </tr>
     </thead><tbody>{rows_html}</tbody>
     <tfoot><tr>
-      <td colspan="4">Suma total</td>
+      <td colspan="4">Suma total{_total_antiguedad_html()}</td>
       {foot_dates}
       <td class="num" style="{w['subtotal']}">{_fmt_clp(overall_sub)}</td>
       <td class="total" style="{w['total']}">{_fmt_clp(overall)}</td>
@@ -7543,7 +7582,7 @@ async def pivot_tarjas_tractorista_excel(
     header_font = Font(color="FFFFFF", bold=True, size=10)
     bold_font   = Font(bold=True)
 
-    all_columns = pivot["columns"] + ["Subtotal", "Total"]
+    all_columns = pivot["columns"] + ["Subtotal", _excel_total_header()]
 
     # Header row
     ws.cell(1, 1, "Fecha").font = header_font
@@ -7555,6 +7594,8 @@ async def pivot_tarjas_tractorista_excel(
         cell.fill = header_fill
         cell.alignment = Alignment(horizontal="center", wrap_text=True)
         ws.column_dimensions[cell.column_letter].width = 22
+    ws.row_dimensions[1].height = 36
+    ws.column_dimensions[openpyxl.utils.get_column_letter(len(all_columns) + 1)].width = 28
 
     ws.column_dimensions["A"].width = 14
     ws.row_dimensions[1].height = 40
@@ -7584,8 +7625,10 @@ async def pivot_tarjas_tractorista_excel(
         row_idx += 1
 
     # Totals row
-    ws.cell(row_idx, 1, "Suma total").font = bold_font
-    ws.cell(row_idx, 1).fill = total_fill
+    suma = ws.cell(row_idx, 1, _excel_suma_label())
+    suma.font = bold_font
+    suma.alignment = Alignment(vertical="center", wrap_text=True)
+    suma.fill = total_fill
     for col_idx, col_name in enumerate(pivot["columns"], start=2):
         cell = ws.cell(row_idx, col_idx, int(pivot["col_totals"][col_name]))
         cell.number_format = '$#,##0'
@@ -7715,11 +7758,11 @@ def _tractorista_operator_pivot_html(pivot: dict, fmt) -> str:
           <thead><tr>
             <th style="{widths["fecha"]}">Fecha</th>{heads}
             <th class="num" style="{widths["subtotal"]}">Subtotal</th>
-            <th class="num" style="{widths["total"]}">Total</th>
+            <th class="num" style="{widths["total"]}">Total{_total_antiguedad_html()}</th>
           </tr></thead>
           <tbody>{body}
             <tr style="background:#1e293b;color:#fff">
-              <td style="{widths["fecha"]};font-weight:bold">TOTAL</td>{totals}
+              <td style="{widths["fecha"]};font-weight:bold">TOTAL{_total_antiguedad_html()}</td>{totals}
               <td class="num" style="{widths["subtotal"]};font-weight:bold">{fmt(pivot.get("subtotal_total") or 0)}</td>
               <td class="num" style="{widths["total"]};font-weight:bold">{fmt(pivot["grand_total"])}</td>
             </tr>
@@ -7826,7 +7869,7 @@ async def download_tarjas_tractorista_pdf(
 
     rows_html += (
         f'<tr style="background:#1e293b;color:#fff">'
-        f'<td colspan="5" style="text-align:right;font-weight:bold">TOTAL</td>'
+        f'<td colspan="5" style="text-align:right;font-weight:bold">TOTAL{_total_antiguedad_html()}</td>'
         f'<td class="num" style="width:16%;font-weight:bold">{fmt(grand_subtotal)}</td>'
         f'<td class="num" style="width:17%;font-weight:bold">{fmt(grand_total)}</td>'
         f'</tr>'
@@ -7888,7 +7931,7 @@ async def download_tarjas_tractorista_pdf(
         <th class="num" style="width:8%">Horas</th>
         <th style="width:16%">Máquina</th>
         <th class="num" style="width:16%">Subtotal</th>
-        <th class="num" style="width:17%">Total</th>
+        <th class="num" style="width:17%">Total{_total_antiguedad_html()}</th>
       </tr></thead>
       <tbody>{rows_html}</tbody>
     </table>

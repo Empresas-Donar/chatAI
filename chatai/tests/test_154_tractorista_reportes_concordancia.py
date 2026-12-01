@@ -193,11 +193,11 @@ def test_154_general_excel_two_sheets_match_screen(conn, monkeypatch):
         "Labor",
         "Promedio",
         "Subtotal",
-        "Total",
+        tc._excel_total_header(),
     ]
     labor_sum = sum(float(r["total"] or 0) for r in labor_summary)
     last = ws.max_row
-    assert ws.cell(last, 1).value == "Suma total"
+    assert ws.cell(last, 1).value == tc._excel_suma_label()
     assert abs(float(ws.cell(last, 4).value or 0) - labor_sum) < 0.01
     ws2 = wb["Ranking"]
     assert [c.value for c in ws2[1]] == [
@@ -205,11 +205,11 @@ def test_154_general_excel_two_sheets_match_screen(conn, monkeypatch):
         "Contratista",
         "Promedio",
         "Subtotal",
-        "Total",
+        tc._excel_total_header(),
     ]
     rank_sum = sum(float(r["total"] or 0) for r in person_ranking)
     last = ws2.max_row
-    assert ws2.cell(last, 1).value == "Suma total"
+    assert ws2.cell(last, 1).value == tc._excel_suma_label()
     assert abs(float(ws2.cell(last, 5).value or 0) - rank_sum) < 0.01
 
 
@@ -249,7 +249,7 @@ def test_154_resumen_excel_columns_match_screen(conn, monkeypatch):
     ws = wb.active
     headers = [c.value for c in ws[1]]
     assert headers[:4] == ["Trabajador", "Contratista", "Máquina", "Horas extra"]
-    assert headers[-2:] == ["Subtotal", "Total"]
+    assert headers[-2:] == ["Subtotal", tc._excel_total_header()]
     assert "Tipo de pago" not in headers
     dates, _groups = tc._pivot_resumen_persona_tractorista(rows)
     excel_dates = headers[4:-2]
@@ -258,7 +258,7 @@ def test_154_resumen_excel_columns_match_screen(conn, monkeypatch):
     ]
     assert excel_dates == expected_dates
     last = ws.max_row
-    assert ws.cell(last, 1).value == "Suma total"
+    assert ws.cell(last, 1).value == tc._excel_suma_label()
     rp_sum = sum(float(r["total_tractor"] or 0) for r in rows)
     assert abs(float(ws.cell(last, len(headers)).value or 0) - rp_sum) < 0.01
 

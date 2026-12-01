@@ -15,6 +15,8 @@ function esc(str) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+const TOTAL_NOTE = '<span class="tdt-desc-how">considera descuento de antigüedad (5 años)</span>';
+
 function moneyCell(amount) {
   return `<td class="num">${fmtCLP.format(Number(amount || 0))}</td>`;
 }
@@ -178,11 +180,11 @@ function renderPivotTable(data) {
           <thead><tr>
             <th>Fecha</th>${headCols}
             <th class="num">Subtotal</th>
-            <th class="num">Total</th>
+            <th class="num">Total${TOTAL_NOTE}</th>
           </tr></thead>
           <tbody>${bodyRows}</tbody>
           <tfoot><tr>
-            <td><strong>Suma total</strong></td>${totalsRow}
+            <td><strong>Suma total</strong>${TOTAL_NOTE}</td>${totalsRow}
             <td class="num"><strong>${fmtCLP.format(data.subtotal_total ?? 0)}</strong></td>
             <td class="num"><strong>${fmtCLP.format(data.grand_total ?? 0)}</strong></td>
           </tr></tfoot>
@@ -246,11 +248,11 @@ function renderDocument(data) {
             <th class="num">Valor unitario</th>
             <th class="num">Cantidad</th>
             <th class="num">Subtotal</th>
-            <th class="num">Total</th>
+            <th class="num">Total${TOTAL_NOTE}</th>
           </tr></thead>
           <tbody>${rowsHtml}</tbody>
           <tfoot><tr>
-            <td colspan="2"><strong>Total CC ${esc(String(g.cc ?? ''))}${g.nombre ? ' — ' + esc(g.nombre) : ''}</strong></td>
+            <td colspan="2"><strong>Total CC ${esc(String(g.cc ?? ''))}${g.nombre ? ' — ' + esc(g.nombre) : ''}</strong>${TOTAL_NOTE}</td>
             <td></td>
             <td class="num"><strong>${fmtNum2.format(ccJornadas)}</strong></td>
             <td class="num"><strong>${fmtCLP.format(ccSubtotal)}</strong></td>
