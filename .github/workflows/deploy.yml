@@ -9,6 +9,7 @@ on:
       - "automations/**"
       - ".github/workflows/harvest_quality.yml"
       - ".github/workflows/harvest_quality_job.yml"
+      - ".github/workflows/alerta_tarjas_job.yml"
 
 jobs:
   deploy:

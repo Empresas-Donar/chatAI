@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+
+{% block title %}Alertas tarjas — Donar{% endblock %}
+{% block gf_attrs %}data-skip-auto-report{% endblock %}
+
+{% block body %}
+<div class="container">
+  <div class="page-header al-head">
+    <div>
+      <h1>Alertas tarjas</h1>
+      <p id="al-lead">Si ayer era día de trabajo del campo y no hay tarjas registradas, a las 08:00 se envía un WhatsApp al grupo de ese campo.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="al-prueba" disabled>Enviar prueba</button>
+  </div>
+
+  <p class="err-text" id="al-error" hidden></p>
+  <p id="al-status" class="al-status">Cargando…</p>
+
+  <form id="al-switch" class="filter-bar" onsubmit="return false" hidden>
+    <div class="al-check">
+      <label for="al-activo">Alerta activa</label>
+      <input id="al-activo" type="checkbox" />
+    </div>
+    <div>
+      <label>Hora</label>
+      <p id="al-hora" class="al-static">08:00</p>
+    </div>
+    <div>
+      <label>Grupo de prueba</label>
+      <p id="al-prueba-nombre" class="al-static"></p>
+    </div>
+  </form>
+
+  <div class="table-card" id="al-card" hidden>
+    <div class="table-header">
+      <span>Campos</span>
+      <span class="count" id="al-count"></span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Campo</th>
+          <th>Activo</th>
+          <th class="al-day">Lu</th>
+          <th class="al-day">Ma</th>
+          <th class="al-day">Mi</th>
+          <th class="al-day">Ju</th>
+          <th class="al-day">Vi</th>
+          <th class="al-day">Sá</th>
+          <th class="al-day">Do</th>
+          <th>Grupo</th>
+          <th>Nombre del grupo</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="al-body"></tbody>
+    </table>
+  </div>
+
+  <div class="table-card" id="al-hist-card" hidden>
+    <div class="table-header">
+      <span>Últimas revisiones</span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Revisado</th>
+          <th>Campo</th>
+          <th>Fecha</th>
+          <th>Motivo</th>
+          <th>Mensaje</th>
+        </tr>
+      </thead>
+      <tbody id="al-hist"></tbody>
+    </table>
+  </div>
+</div>
+<style>
+.al-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.al-head .btn { flex-shrink: 0; margin-top: 4px; }
+.al-status { color: var(--text-muted); margin: 0 0 12px; }
+.al-static { margin: 6px 0 0; font-size: 14px; }
+.al-check { display: flex; flex-direction: column; gap: 6px; }
+.al-day { text-align: center; width: 36px; }
+.al-day-cell { text-align: center; }
+.al-grupo, .al-nombre { width: 100%; min-width: 140px; }
+#al-card, #al-hist-card { overflow-x: auto; }
+#al-card { margin-bottom: 16px; }
+.al-note { color: var(--text-muted); font-size: 12px; }
+</style>
+<script src="/static/alertas.js?v={{ static_v }}"></script>
+{% endblock %}

@@ -1,0 +1,233 @@
+(function () {
+  const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
+  const errorEl = document.getElementById('al-error');
+  const statusEl = document.getElementById('al-status');
+  const pruebaBtn = document.getElementById('al-prueba');
+  const body = document.getElementById('al-body');
+  const hist = document.getElementById('al-hist');
+  const card = document.getElementById('al-card');
+  const histCard = document.getElementById('al-hist-card');
+  const form = document.getElementById('al-switch');
+  const activo = document.getElementById('al-activo');
+  const hora = document.getElementById('al-hora');
+  const pruebaNombre = document.getElementById('al-prueba-nombre');
+  const count = document.getElementById('al-count');
+  const lead = document.getElementById('al-lead');
+
+  function showError(text) {
+    errorEl.hidden = !text;
+    errorEl.textContent = text || '';
+  }
+
+  async function readError(res) {
+    try {
+      const data = await res.json();
+      if (typeof data.detail === 'string') return data.detail;
+    } catch (err) {
+      /* empty body */
+    }
+    return 'No se pudo completar';
+  }
+
+  function el(tag, text) {
+    const node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function checkbox(checked, field) {
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = !!checked;
+    input.dataset.field = field;
+    return input;
+  }
+
+  function textInput(value, field, className) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = value || '';
+    input.dataset.field = field;
+    input.className = className;
+    input.autocomplete = 'off';
+    return input;
+  }
+
+  function renderCampos(campos) {
+    body.replaceChildren();
+    count.textContent = campos.length + (campos.length === 1 ? ' campo' : ' campos');
+    campos.forEach(function (campo) {
+      const tr = document.createElement('tr');
+      tr.dataset.id = campo.id_campo;
+      const name = el('td');
+      name.appendChild(el('div', campo.nombre || campo.id_campo));
+      if (!campo.configurado) {
+        name.appendChild(el('div', 'Sin configuración: no se alerta'));
+        name.lastChild.className = 'al-note';
+      }
+      tr.appendChild(name);
+
+      const activoCell = el('td');
+      activoCell.className = 'al-day-cell';
+      activoCell.appendChild(checkbox(campo.activo, 'activo'));
+      tr.appendChild(activoCell);
+
+      DAYS.forEach(function (day) {
+        const cell = el('td');
+        cell.className = 'al-day-cell';
+        cell.appendChild(checkbox(campo[day], day));
+        tr.appendChild(cell);
+      });
+
+      const grupo = el('td');
+      const grupoInput = textInput(campo.id_grupo_whapi, 'grupo', 'al-grupo');
+      grupoInput.placeholder = '1203…@g.us';
+      grupo.appendChild(grupoInput);
+      tr.appendChild(grupo);
+
+      const nombre = el('td');
+      nombre.appendChild(textInput(campo.nombre_grupo, 'nombre-grupo', 'al-nombre'));
+      tr.appendChild(nombre);
+
+      const actions = el('td');
+      const save = el('button', 'Guardar');
+      save.type = 'button';
+      save.className = 'btn btn-secondary btn-sm';
+      save.addEventListener('click', function () { saveCampo(tr, save); });
+      actions.appendChild(save);
+      tr.appendChild(actions);
+      body.appendChild(tr);
+    });
+    card.hidden = false;
+  }
+
+  function renderHistory(envios) {
+    hist.replaceChildren();
+    if (!envios.length) {
+      const tr = document.createElement('tr');
+      const td = el('td', 'Todavía no hay revisiones.');
+      td.colSpan = 5;
+      tr.appendChild(td);
+      hist.appendChild(tr);
+    } else {
+      envios.forEach(function (row) {
+        const tr = document.createElement('tr');
+        tr.appendChild(el('td', row.revisado_en));
+        tr.appendChild(el('td', row.id_campo));
+        tr.appendChild(el('td', row.fecha));
+        tr.appendChild(el('td', row.motivo));
+        tr.appendChild(el('td', row.mensaje || ''));
+        hist.appendChild(tr);
+      });
+    }
+    histCard.hidden = false;
+  }
+
+  function applyHeader(data) {
+    lead.textContent = 'Hoy ' + data.hoy + '. La revisión de las ' +
+      ((data.alerta && data.alerta.hora) || '08:00') +
+      ' mira el ' + data.ayer + '. Si ese día estaba marcado y no hay tarjas, se avisa al grupo del campo.';
+    if (!data.alerta) {
+      form.hidden = true;
+      return;
+    }
+    form.hidden = false;
+    activo.checked = !!data.alerta.activo;
+    hora.textContent = data.alerta.hora || '08:00';
+    pruebaNombre.textContent = data.alerta.grupo_prueba_nombre || '';
+  }
+
+  async function load() {
+    showError('');
+    const res = await fetch('/api/utilidades/alertas');
+    if (!res.ok) {
+      statusEl.textContent = '';
+      showError(await readError(res));
+      return;
+    }
+    const data = await res.json();
+    statusEl.textContent = '';
+    applyHeader(data);
+    renderCampos(data.campos || []);
+    renderHistory(data.envios || []);
+    pruebaBtn.disabled = false;
+  }
+
+  async function reloadHistory() {
+    const res = await fetch('/api/utilidades/alertas');
+    if (!res.ok) return;
+    const data = await res.json();
+    renderHistory(data.envios || []);
+    if (data.alerta) activo.checked = !!data.alerta.activo;
+  }
+
+  function value(tr, field) {
+    const node = tr.querySelector('[data-field="' + field + '"]');
+    if (!node) return '';
+    if (node.type === 'checkbox') return node.checked;
+    return node.value;
+  }
+
+  async function saveCampo(tr, button) {
+    const id = tr.dataset.id;
+    button.disabled = true;
+    showError('');
+    const payload = {
+      activo: value(tr, 'activo'),
+      id_grupo_whapi: value(tr, 'grupo'),
+      nombre_grupo: value(tr, 'nombre-grupo'),
+    };
+    DAYS.forEach(function (day) { payload[day] = value(tr, day); });
+    const res = await fetch('/api/utilidades/alertas/campos/' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    button.disabled = false;
+    if (!res.ok) {
+      showError(await readError(res));
+      return;
+    }
+    const saved = await res.json();
+    const note = tr.querySelector('.al-note');
+    if (note) note.remove();
+    tr.querySelector('[data-field="grupo"]').value = saved.id_grupo_whapi || '';
+    tr.querySelector('[data-field="nombre-grupo"]').value = saved.nombre_grupo || '';
+    statusEl.textContent = 'Campo ' + (saved.nombre || id) + ' guardado.';
+  }
+
+  activo.addEventListener('change', async function () {
+    showError('');
+    const res = await fetch('/api/utilidades/alertas', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activo: activo.checked }),
+    });
+    if (!res.ok) {
+      showError(await readError(res));
+      activo.checked = !activo.checked;
+    }
+  });
+
+  pruebaBtn.addEventListener('click', async function () {
+    pruebaBtn.disabled = true;
+    showError('');
+    statusEl.textContent = 'Enviando prueba…';
+    const res = await fetch('/api/utilidades/alertas/prueba', { method: 'POST' });
+    pruebaBtn.disabled = false;
+    if (!res.ok) {
+      statusEl.textContent = '';
+      showError(await readError(res));
+      reloadHistory();
+      return;
+    }
+    const data = await res.json();
+    statusEl.textContent = 'Prueba enviada (' + data.status + '). ' + (data.mensaje || '');
+    reloadHistory();
+  });
+
+  load().catch(function () {
+    statusEl.textContent = '';
+    showError('No se pudo cargar la alerta.');
+  });
+})();

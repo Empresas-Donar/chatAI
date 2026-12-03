@@ -1,0 +1,188 @@
+"""run is the 08:00 cron. prueba sends one message to the failure group."""
+
+from __future__ import annotations
+
+import logging
+import sys
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from alerta_tarjas.decision import Campo
+from alerta_tarjas.decision import WEEKDAYS
+from alerta_tarjas.decision import accepted
+from alerta_tarjas.decision import dispatch_prueba
+from alerta_tarjas.decision import plan
+from alerta_tarjas.state import already_sent
+from alerta_tarjas.state import connect
+from alerta_tarjas.state import ensure_schema
+from alerta_tarjas.state import has_tarjas
+from alerta_tarjas.state import insert_envio
+from alerta_tarjas.state import load_alerta
+from alerta_tarjas.state import load_campos
+from alerta_tarjas.whapi import WhapiConfigError
+from alerta_tarjas.whapi import post_text
+from alerta_tarjas.whapi import redact
+
+log = logging.getLogger("alerta_tarjas")
+SANTIAGO = ZoneInfo("America/Santiago")
+
+
+def main(argv: list[str] | None = None) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args not in (["run"], ["prueba"]):
+        print("usage: python -m alerta_tarjas run|prueba", file=sys.stderr)
+        return 2
+    try:
+        if args[0] == "prueba":
+            return execute_prueba()
+        return execute_run()
+    except WhapiConfigError as exc:
+        log.error("%s", exc)
+        return 1
+    except Exception:
+        log.exception("alerta tarjas failed")
+        return 1
+
+
+def _now() -> datetime:
+    return datetime.now(SANTIAGO)
+
+
+def _campos(rows: list[dict]) -> list[Campo]:
+    campos = []
+    for row in rows:
+        dias = {day: bool(row[day]) for day in WEEKDAYS}
+        nombre = row.get("nombre") or ""
+        campos.append(
+            Campo(
+                id_campo=str(row["id_campo"]),
+                nombre=nombre,
+                id_grupo_whapi=row.get("id_grupo_whapi"),
+                activo=bool(row["activo"]),
+                dias=dias,
+            )
+        )
+    return campos
+
+
+def execute_run() -> int:
+    now = _now()
+    yesterday = now.date() - timedelta(days=1)
+    conn = connect()
+    try:
+        ensure_schema(conn)
+        alerta = load_alerta(conn)
+        if alerta is None:
+            log.error("intranet.alerta row alerta-tarjas-registro is missing")
+            return 1
+        if not alerta["activo"]:
+            log.info("alerta inactive")
+            return 0
+        actions = plan(
+            _campos(load_campos(conn)),
+            yesterday=yesterday,
+            alerta_activa=True,
+            has_tarjas=lambda nombre, day: has_tarjas(conn, nombre, day),
+            already_sent=lambda id_campo, day: already_sent(conn, id_campo, day),
+        )
+        failed = False
+        for action in actions:
+            if not action.record:
+                log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
+                continue
+            motivo = action.motivo
+            enviado = False
+            enviado_en = None
+            mensaje = action.message
+            grupo = action.group_id if action.send else None
+            if action.send:
+                try:
+                    status, _body = post_text(action.group_id or "", action.message or "", allow_farms=True)
+                except WhapiConfigError:
+                    raise
+                except Exception:
+                    log.exception("whapi failed for campo %s", action.id_campo)
+                    motivo = "error"
+                    failed = True
+                else:
+                    if accepted(status):
+                        enviado = True
+                        motivo = "enviado"
+                        enviado_en = now
+                    else:
+                        log.error("whapi status %s for campo %s", status, action.id_campo)
+                        motivo = "error"
+                        failed = True
+            insert_envio(
+                conn,
+                id_campo=action.id_campo,
+                fecha_revisada=yesterday,
+                enviado=enviado,
+                motivo=motivo or "error",
+                id_grupo_whapi=grupo if action.send else action.group_id,
+                mensaje=mensaje if action.send else None,
+                revisado_en=now,
+                enviado_en=enviado_en,
+            )
+            conn.commit()
+            log.info("campo %s motivo=%s", action.id_campo, motivo)
+        return 1 if failed else 0
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def execute_prueba() -> int:
+    """One live message to the prueba group. Does not read the farm groups."""
+    now = _now()
+    conn = connect()
+    try:
+        ensure_schema(conn)
+        alerta = load_alerta(conn)
+        if alerta is None:
+            log.error("intranet.alerta row alerta-tarjas-registro is missing")
+            return 1
+        group_id = alerta["grupo_prueba_id"]
+
+        def send(to: str, body: str):
+            return post_text(to, body, allow_farms=False)
+
+        try:
+            result = dispatch_prueba(group_id, now.date(), send)
+        except ValueError:
+            log.error("prueba refused the configured group")
+            return 1
+        except WhapiConfigError:
+            raise
+        except Exception:
+            log.exception("prueba whapi failed")
+            return 1
+
+        enviado = bool(result["enviado"])
+        printed = redact(result["response"] or "")
+        if len(printed) > 2000:
+            printed = printed[:2000] + "...[truncated]"
+        print(f"message={result['body']}")
+        print(f"status={result['status']}")
+        print(f"body={printed}")
+        insert_envio(
+            conn,
+            id_campo="prueba",
+            fecha_revisada=now.date(),
+            enviado=enviado,
+            motivo=result["motivo"],
+            id_grupo_whapi=result["to"],
+            mensaje=result["body"],
+            revisado_en=now,
+            enviado_en=now if enviado else None,
+        )
+        conn.commit()
+        return int(result["exit"])
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()

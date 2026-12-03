@@ -1,0 +1,314 @@
+"""Decision rules for the tarjas registration alert. No database and no Whapi."""
+
+from datetime import date
+from pathlib import Path
+
+import httpx
+import pytest
+
+from alerta_tarjas.decision import FARM_GROUP_IDS
+from alerta_tarjas.decision import PRUEBA_GROUP_ID
+from alerta_tarjas.decision import WEEKDAYS
+from alerta_tarjas.decision import Campo
+from alerta_tarjas.decision import alert_message
+from alerta_tarjas.decision import dispatch_prueba
+from alerta_tarjas.decision import names_match
+from alerta_tarjas.decision import plan
+from alerta_tarjas.decision import prueba_destination
+from alerta_tarjas.decision import prueba_message
+from alerta_tarjas.state import TARJAS_EXISTS_SQL
+from alerta_tarjas.whapi import WhapiConfigError
+from alerta_tarjas.whapi import post_text
+
+ISLA = "120363211224471586@g.us"
+KONTROLAG = "120363319703806647@g.us"
+YESTERDAY = date(2026, 12, 2)  # Wednesday
+SATURDAY = date(2026, 11, 28)
+
+
+def _days(**off):
+    return {day: not off.get(day, False) for day in WEEKDAYS}
+
+
+def _campo(id_campo, nombre, group, dias, activo=True):
+    return Campo(id_campo, nombre, group, activo, dias)
+
+
+def _isla():
+    return _campo("2", "Isla de Maipo", ISLA, _days())
+
+
+def _kontrolag():
+    return _campo("4", "KONTROLAG", KONTROLAG, _days(sabado=True, domingo=True))
+
+
+def _no(nombre, day):
+    return False
+
+
+def _never_sent(id_campo, day):
+    return False
+
+
+def test_kontrolag_saturday_does_not_send():
+    assert SATURDAY.weekday() == 5
+    assert WEEKDAYS[5] == "sabado"
+
+    def has_tarjas(nombre, day):
+        raise AssertionError("a day off does not look for tarjas")
+
+    actions = plan(
+        [_kontrolag()],
+        yesterday=SATURDAY,
+        alerta_activa=True,
+        has_tarjas=has_tarjas,
+        already_sent=_never_sent,
+    )
+    assert len(actions) == 1
+    assert actions[0].send is False
+    assert actions[0].motivo == "dia_apagado"
+    assert actions[0].record is True
+
+
+def test_workday_with_pagos_does_not_send():
+    assert YESTERDAY.weekday() == 2
+
+    def has_tarjas(nombre, day):
+        return names_match(nombre, "ISLA DE MAIPO")
+
+    actions = plan(
+        [_isla()],
+        yesterday=YESTERDAY,
+        alerta_activa=True,
+        has_tarjas=has_tarjas,
+        already_sent=_never_sent,
+    )
+    assert actions[0].send is False
+    assert actions[0].motivo == "con_registro"
+    assert actions[0].message is None
+
+
+def test_workday_without_pagos_sends_once():
+    sent = set()
+
+    def already(id_campo, day):
+        return (id_campo, day) in sent
+
+    calls = []
+
+    def send(to, body):
+        calls.append((to, body))
+        return 200, "{}"
+
+    actions = plan(
+        [_isla()],
+        yesterday=YESTERDAY,
+        alerta_activa=True,
+        has_tarjas=_no,
+        already_sent=already,
+    )
+    assert len(actions) == 1
+    assert actions[0].send is True
+    assert actions[0].motivo == "enviado"
+    assert actions[0].group_id == ISLA
+    assert actions[0].group_id != PRUEBA_GROUP_ID
+    assert actions[0].message == alert_message("Isla de Maipo", YESTERDAY)
+    for action in actions:
+        if action.send:
+            send(action.group_id, action.message)
+    assert calls == [(ISLA, alert_message("Isla de Maipo", YESTERDAY))]
+
+    sent.add(("2", YESTERDAY))
+    again = plan(
+        [_isla()],
+        yesterday=YESTERDAY,
+        alerta_activa=True,
+        has_tarjas=_no,
+        already_sent=already,
+    )
+    assert again[0].send is False
+    assert again[0].record is False
+    assert len(calls) == 1
+
+
+def test_missing_group_does_not_call_http():
+    def send(to, body):
+        raise AssertionError(to)
+
+    actions = plan(
+        [_campo("2", "Isla de Maipo", None, _days())],
+        yesterday=YESTERDAY,
+        alerta_activa=True,
+        has_tarjas=_no,
+        already_sent=_never_sent,
+    )
+    assert actions[0].motivo == "sin_grupo"
+    assert actions[0].send is False
+    for action in actions:
+        if action.send:
+            send(action.group_id, action.message)
+
+
+def test_inactive_alert_does_not_send():
+    actions = plan(
+        [_isla(), _kontrolag()],
+        yesterday=YESTERDAY,
+        alerta_activa=False,
+        has_tarjas=_no,
+        already_sent=_never_sent,
+    )
+    assert actions == []
+
+
+def test_prueba_targets_only_the_failure_group():
+    def explode(to, body):
+        raise AssertionError(to)
+
+    for farm in FARM_GROUP_IDS:
+        with pytest.raises(ValueError):
+            prueba_destination(farm)
+        with pytest.raises(ValueError):
+            dispatch_prueba(farm, date(2026, 12, 3), explode)
+
+    seen = []
+
+    def send(to, body):
+        seen.append(to)
+        return 200, '{"sent": true}'
+
+    result = dispatch_prueba(PRUEBA_GROUP_ID, date(2026, 12, 3), send)
+    assert seen == [PRUEBA_GROUP_ID]
+    assert result["enviado"] is True
+    assert result["motivo"] == "prueba"
+    assert result["exit"] == 0
+    assert "Prueba de Alerta tarjas registro" in result["body"]
+    assert "03/12/2026" in result["body"]
+    for farm in FARM_GROUP_IDS:
+        assert farm not in result["body"]
+        assert farm != result["to"]
+
+
+def test_prueba_http_error_is_not_a_send():
+    result = dispatch_prueba(
+        PRUEBA_GROUP_ID,
+        date(2026, 12, 3),
+        lambda to, body: (403, "refused"),
+    )
+    assert result["enviado"] is False
+    assert result["motivo"] == "error"
+    assert result["exit"] == 1
+    assert result["to"] == PRUEBA_GROUP_ID
+
+
+def test_name_match_ignores_case_and_accents():
+    assert names_match("Isla de Maipo", "ISLA DE MAIPO")
+    assert names_match("Zuñiga", "ZUÑIGA")
+    assert names_match("Zúñiga", "ZUNIGA")
+    assert names_match("  Talagante  ", "talagante")
+    assert not names_match("Isla de Maipo", "Talagante")
+    assert not names_match("", "ZUÑIGA")
+    assert not names_match(None, "ZUÑIGA")
+
+
+def test_alert_message_uses_the_stored_name():
+    assert alert_message("Isla de Maipo", YESTERDAY) == (
+        "Alerta tarjas registro. Ayer 02/12/2026 "
+        "no hay tarjas registradas en Isla de Maipo. Por favor registrar la tarja."
+    )
+
+
+def test_prueba_message_names_the_alert_and_the_chile_date():
+    text = prueba_message(date(2026, 12, 3))
+    assert text.startswith("Prueba de Alerta tarjas registro. Fecha Chile ")
+    assert "03/12/2026" in text
+
+
+def test_tarjas_sql_folds_name_and_uses_the_date():
+    sql = TARJAS_EXISTS_SQL.lower()
+    assert "unaccent" in sql
+    assert "btrim" in sql
+    assert "upper" in sql
+    assert 'fecha"::date' in sql or "fecha::date" in sql
+    assert "tarjas_empresa" not in sql
+    assert "1.45" not in sql
+    assert "1.50" not in sql
+
+
+def test_package_does_not_import_the_app_or_passwords():
+    root = Path(__file__).resolve().parents[1] / "alerta_tarjas"
+    for path in root.glob("*.py"):
+        text = path.read_text(encoding="utf-8").lower()
+        assert "import chatai" not in text
+        assert "import core" not in text
+        assert "tarjas_empresa" not in text
+        assert "tarjas_usuarios" not in text
+        assert "contraseña" not in text
+        assert "contrasena" not in text
+
+
+def test_web_prueba_copy_matches_and_refuses_farms():
+    repo = Path(__file__).resolve().parents[3]
+    web = (repo / "chatai/backend/controllers/alertas_controller.py").read_text(encoding="utf-8")
+    assert "Prueba de Alerta tarjas registro. Fecha Chile" in web
+    assert PRUEBA_GROUP_ID in web
+    for farm in FARM_GROUP_IDS:
+        assert farm in web
+    assert "ON CONFLICT" in web
+
+
+def test_missing_token_does_not_post(monkeypatch):
+    monkeypatch.delenv("WHAPI_TOKEN", raising=False)
+    monkeypatch.setenv("WHAPI_URL", "https://gate.whapi.cloud")
+
+    def handler(request):
+        raise AssertionError(request.url)
+
+    with pytest.raises(WhapiConfigError):
+        post_text(
+            PRUEBA_GROUP_ID,
+            "Prueba de Alerta tarjas registro. Fecha Chile 03/12/2026.",
+            allow_farms=False,
+            client=httpx.Client(transport=httpx.MockTransport(handler)),
+        )
+
+
+def test_prueba_post_refuses_farm_groups_without_http(monkeypatch):
+    monkeypatch.setenv("WHAPI_URL", "https://gate.whapi.cloud")
+    monkeypatch.setenv("WHAPI_TOKEN", "test-token-not-real")
+
+    def handler(request):
+        raise AssertionError(request.url)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    with pytest.raises(ValueError):
+        post_text("not-a-group", "hola", allow_farms=False, client=client)
+    for farm in FARM_GROUP_IDS:
+        with pytest.raises(ValueError):
+            post_text(farm, "hola", allow_farms=False, client=client)
+
+
+def test_post_text_sends_the_prueba_payload(monkeypatch):
+    monkeypatch.setenv("WHAPI_URL", "https://gate.whapi.cloud")
+    monkeypatch.setenv("WHAPI_TOKEN", "test-token-not-real")
+    seen = {}
+
+    def handler(request):
+        seen["url"] = str(request.url)
+        seen["auth"] = request.headers["authorization"]
+        seen["body"] = request.read().decode()
+        return httpx.Response(200, json={"sent": True, "message": {"id": "abc"}})
+
+    status, body = post_text(
+        PRUEBA_GROUP_ID,
+        prueba_message(date(2026, 12, 3)),
+        allow_farms=False,
+        client=httpx.Client(transport=httpx.MockTransport(handler)),
+    )
+    assert status == 200
+    assert seen["url"] == "https://gate.whapi.cloud/messages/text"
+    assert seen["auth"] == "Bearer test-token-not-real"
+    assert PRUEBA_GROUP_ID in seen["body"]
+    assert "Prueba de Alerta tarjas registro" in seen["body"]
+    for farm in FARM_GROUP_IDS:
+        assert farm not in seen["body"]
+    assert '"sent":true' in body.replace(" ", "") or '"sent": true' in body

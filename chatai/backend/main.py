@@ -46,6 +46,7 @@ import controllers.roles_controller as roles
 import controllers.contratistas_controller as contratistas
 import controllers.centros_costo_controller as centros_costo
 import controllers.tractores_controller as tractores
+import controllers.alertas_controller as alertas
 import controllers.reports_controller as reports
 
 logging.basicConfig(
@@ -151,6 +152,7 @@ roles.init(templates=templates)
 contratistas.init(templates=templates)
 centros_costo.init(templates=templates)
 tractores.init(templates=templates)
+alertas.init(templates=templates)
 reports.init(templates=templates)
 
 _auth = [Depends(require_auth)]
@@ -170,6 +172,7 @@ app.include_router(roles.router,           dependencies=_auth)
 app.include_router(contratistas.router,    dependencies=_auth)
 app.include_router(centros_costo.router,   dependencies=_auth)
 app.include_router(tractores.router,       dependencies=_auth)
+app.include_router(alertas.router,         dependencies=_auth)
 app.include_router(reports.router,         dependencies=_auth)
 
 
