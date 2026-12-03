@@ -180,6 +180,7 @@ def _pago_detail_lines(parts: list[dict]) -> list[str]:
     extra_hours = 0.0
     extra_money = 0.0
     tratos: dict[int, dict] = {}
+    trato_hours: list[float] = []
     for part in parts:
         tipo = str(part.get("tipo_pago") or "").strip().lower()
         horas = float(part.get("horas") or 0)
@@ -193,6 +194,8 @@ def _pago_detail_lines(parts: list[dict]) -> list[str]:
         if not is_day and rendimiento > 0 and trato_rate > 0:
             bucket = tratos.setdefault(int(round(trato_rate)), {"qty": 0.0, "rate": trato_rate})
             bucket["qty"] += rendimiento
+            if horas > 0:
+                trato_hours.append(horas)
             continue
         base = amount - extra_pay if extra_pay > 0 and amount + 0.5 >= extra_pay else amount
         if horas > 0 and base > 0.5:
@@ -215,6 +218,15 @@ def _pago_detail_lines(parts: list[dict]) -> list[str]:
     for bucket in tratos.values():
         if bucket["qty"] > 0 and bucket["rate"] > 0:
             lines.append(f"{_fmt_qty(bucket['qty'])} × {_fmt_clp(round(bucket['rate']))}")
+    # Two cuarteles of the same media jornada both carry 4.5 h. Print it once,
+    # not 9 h, so the small line matches the tarja.
+    shown_hours: list[float] = []
+    for horas in trato_hours:
+        if any(abs(horas - kept) < 0.001 for kept in shown_hours):
+            continue
+        shown_hours.append(horas)
+    for horas in shown_hours:
+        lines.append(f"{_fmt_qty(horas)} h")
     return lines
 
 

@@ -62,6 +62,7 @@ function pagoDetailLines(parts) {
   let extraH = 0;
   let extraM = 0;
   const tratos = new Map();
+  const tratoHours = [];
   parts.forEach(part => {
     const tipo = String(part.tipo || '').toLowerCase();
     const horas = Number(part.horas) || 0;
@@ -77,6 +78,7 @@ function pagoDetailLines(parts) {
       const bucket = tratos.get(key) || { qty: 0, rate: valorTrato };
       bucket.qty += rendimiento;
       tratos.set(key, bucket);
+      if (horas > 0) tratoHours.push(horas);
       return;
     }
     const base = extraMoney > 0 && amount + 0.5 >= extraMoney ? amount - extraMoney : amount;
@@ -109,6 +111,12 @@ function pagoDetailLines(parts) {
       lines.push(`${fmtHours(bucket.qty)} × ${fmtCLP.format(Math.round(bucket.rate))}`);
     }
   });
+  // Same 4.5 h on two cuarteles is one media jornada, not 9 h.
+  const shownHours = [];
+  tratoHours.forEach(horas => {
+    if (!shownHours.some(kept => Math.abs(kept - horas) < 0.001)) shownHours.push(horas);
+  });
+  shownHours.forEach(horas => lines.push(`${fmtHours(horas)} h`));
   return lines;
 }
 
