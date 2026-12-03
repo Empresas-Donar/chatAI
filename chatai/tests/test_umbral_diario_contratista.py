@@ -77,7 +77,10 @@ def test_pago_detail_explains_the_day():
         "valor_trato": 270,
         "rendimiento": 71,
     }
-    assert tc._pago_detail_lines([trato]) == ["71 × $270"]
+    assert tc._pago_detail_lines([trato]) == ["71 × $270", "7,5 h"]
+    half_a = dict(trato, horas=4.5, rendimiento=950, valor_trato=20, total=19000)
+    half_b = dict(trato, horas=4.5, rendimiento=720, valor_trato=11, total=7920)
+    assert tc._pago_detail_lines([half_a, half_b]) == ["950 × $20", "720 × $11", "4,5 h"]
     uneven = dict(day, valor_jornada=3466.666666667, total=27700)
     assert tc._pago_detail_lines([uneven]) == ["7,5 h · $26.000", "0,5 h extra $1.700"]
 
