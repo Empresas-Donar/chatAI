@@ -11,6 +11,7 @@ from alerta_tarjas.decision import PRUEBA_GROUP_ID
 from alerta_tarjas.decision import WEEKDAYS
 from alerta_tarjas.decision import Campo
 from alerta_tarjas.decision import alert_message
+from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import dispatch_prueba
 from alerta_tarjas.decision import names_match
 from alerta_tarjas.decision import plan
@@ -183,6 +184,29 @@ def test_prueba_targets_only_the_failure_group():
     assert result["exit"] == 0
     assert "Prueba de Alerta tarjas registro" in result["body"]
     assert "03/12/2026" in result["body"]
+
+
+def test_prueba_uses_the_saved_text_and_blocks_a_new_farm_group():
+    fresh = "120363000000000099@g.us"
+    seen = []
+
+    def send(to, body):
+        seen.append((to, body))
+        return 200, "{}"
+
+    rendered = "Ayer 02/12/2026 no hay tarjas registradas en Talagante."
+    result = dispatch_prueba(
+        fresh,
+        date(2026, 12, 3),
+        send,
+        body=rendered,
+        blocked=set(),
+    )
+    assert result["to"] == fresh
+    assert result["body"] == rendered
+    assert seen == [(fresh, rendered)]
+    with pytest.raises(ValueError):
+        prueba_destination(fresh, blocked={fresh})
     for farm in FARM_GROUP_IDS:
         assert farm not in result["body"]
         assert farm != result["to"]
@@ -208,6 +232,22 @@ def test_name_match_ignores_case_and_accents():
     assert not names_match("Isla de Maipo", "Talagante")
     assert not names_match("", "ZUÑIGA")
     assert not names_match(None, "ZUÑIGA")
+
+
+def test_plan_uses_the_saved_template():
+    actions = plan(
+        [_isla()],
+        yesterday=YESTERDAY,
+        alerta_activa=True,
+        has_tarjas=_no,
+        already_sent=_never_sent,
+        template="Ayer {fecha} falta la tarja de {campo}.",
+    )
+    assert actions[0].message == "Ayer 02/12/2026 falta la tarja de Isla de Maipo."
+
+
+def test_render_message_falls_back_when_the_template_is_blank():
+    assert render_message("  ", "Zuñiga", YESTERDAY) == alert_message("Zuñiga", YESTERDAY)
 
 
 def test_alert_message_uses_the_stored_name():
@@ -246,14 +286,17 @@ def test_package_does_not_import_the_app_or_passwords():
         assert "contrasena" not in text
 
 
-def test_web_prueba_copy_matches_and_refuses_farms():
+def test_web_prueba_uses_the_saved_template_and_refuses_farms():
     repo = Path(__file__).resolve().parents[3]
     web = (repo / "chatai/backend/controllers/alertas_controller.py").read_text(encoding="utf-8")
-    assert "Prueba de Alerta tarjas registro. Fecha Chile" in web
+    assert "def _render(" in web
+    assert '"{mensaje}"' in web or '"mensaje"' in web
     assert PRUEBA_GROUP_ID in web
     for farm in FARM_GROUP_IDS:
         assert farm in web
-    assert "ON CONFLICT" in web
+    assert "ux_intranet_alerta_envio_un_envio" in (
+        repo / "sql/intranet/07_alerta_envio_unico.sql"
+    ).read_text(encoding="utf-8")
 
 
 def test_missing_token_does_not_post(monkeypatch):

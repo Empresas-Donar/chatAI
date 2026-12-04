@@ -96,11 +96,20 @@ def decide(
     return Action("", "", True, MOTIVO_ENVIADO, True, None, None)
 
 
+DEFAULT_MESSAGE = (
+    "Alerta tarjas registro. Ayer {fecha} no hay tarjas registradas en {campo}. "
+    "Por favor registrar la tarja."
+)
+
+
+def render_message(template: str | None, nombre: str, yesterday: date) -> str:
+    """{fecha} is yesterday as DD/MM/YYYY. {campo} is the tarjas_campo name."""
+    text = (template or "").strip() or DEFAULT_MESSAGE
+    return text.replace("{fecha}", yesterday.strftime("%d/%m/%Y")).replace("{campo}", nombre)
+
+
 def alert_message(nombre: str, yesterday: date) -> str:
-    return (
-        f"Alerta tarjas registro. Ayer {yesterday.strftime('%d/%m/%Y')} "
-        f"no hay tarjas registradas en {nombre}. Por favor registrar la tarja."
-    )
+    return render_message(None, nombre, yesterday)
 
 
 def prueba_message(hoy: date) -> str:
@@ -111,11 +120,20 @@ def prueba_message(hoy: date) -> str:
     )
 
 
-def prueba_destination(group_id: str | None) -> str:
-    """The only legal target of the prueba command."""
+def prueba_destination(group_id: str | None, blocked: set[str] | None = None) -> str:
+    """Refuse every farm group. A new campo's group is blocked when passed in.
+
+    Without `blocked`, only the seeded failure group is accepted. With it,
+    the configured test group may change as long as it is not a farm group.
+    """
     target = (group_id or "").strip()
-    if target in FARM_GROUP_IDS or target != PRUEBA_GROUP_ID:
-        raise ValueError("prueba only sends to the automation failure group")
+    banned = set(FARM_GROUP_IDS)
+    if blocked:
+        banned.update(item.strip() for item in blocked if item and item.strip())
+    if not target or target in banned:
+        raise ValueError("prueba only sends to the test group")
+    if blocked is None and target != PRUEBA_GROUP_ID:
+        raise ValueError("prueba only sends to the test group")
     return target
 
 
@@ -126,6 +144,7 @@ def plan(
     alerta_activa: bool,
     has_tarjas,
     already_sent,
+    template: str | None = None,
 ) -> list[Action]:
     """One action per active campo. An inactive alert yields nothing to send or record."""
     if not alerta_activa:
@@ -147,7 +166,7 @@ def plan(
             group_id=group,
             already_sent=sent,
         )
-        message = alert_message(campo.nombre, yesterday) if outcome.send else None
+        message = render_message(template, campo.nombre, yesterday) if outcome.send else None
         actions.append(
             Action(
                 id_campo=campo.id_campo,
@@ -166,13 +185,14 @@ def accepted(status: int) -> bool:
     return 200 <= status < 300
 
 
-def dispatch_prueba(group_id: str | None, hoy: date, send):
+def dispatch_prueba(group_id: str | None, hoy: date, send, body: str | None = None, blocked: set[str] | None = None):
     """Call send once, and only after the destination is the prueba group.
 
     send(to, body) -> (status, response). A non-2xx is not a successful send.
+    `body` is the saved template already rendered. Without it, the fixed prueba line is used.
     """
-    target = prueba_destination(group_id)
-    body = prueba_message(hoy)
+    target = prueba_destination(group_id, blocked)
+    body = body or prueba_message(hoy)
     status, response = send(target, body)
     if not accepted(status):
         return {

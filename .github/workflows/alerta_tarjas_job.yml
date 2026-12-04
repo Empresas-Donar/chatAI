@@ -33,7 +33,7 @@ jobs:
           docker build \
             -f automations/alerta_tarjas/Dockerfile \
             -t southamerica-west1-docker.pkg.dev/integraciones-484915/integraciones/alerta-tarjas-registro:${{ github.sha }} \
-            automations/alerta_tarjas
+            .
           docker push southamerica-west1-docker.pkg.dev/integraciones-484915/integraciones/alerta-tarjas-registro:${{ github.sha }}
 
       - name: Deploy job

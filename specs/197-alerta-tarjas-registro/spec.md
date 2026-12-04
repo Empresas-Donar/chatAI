@@ -53,19 +53,20 @@ guardado. No se inventa una persona.
 - El cruce de tarjas es `fecha::date` y `upper(btrim(unaccent(nombre_campo)))`
   contra el nombre del campo. Cualquier estado cuenta. No hay factor 1,45
   ni 1,50.
-- La prueba solo acepta `120363430827455202@g.us`. Si la fila de la alerta
-  apuntara a un grupo de campo, el comando termina sin llamar a Whapi.
-- Un día apagado o un día con tarjas puede insertar otra fila en cada
-  corrida. Un envío ya hecho no se repite y no inserta otra fila `enviado`.
-- La pantalla repite el texto de la prueba. El cron vive en el paquete
-  aparte porque la imagen de ChatAI no copia `automations/`.
+- La prueba manda el template guardado, ya con la fecha y el campo.
+  No llama a Whapi si el destino es un grupo de campo (los cuatro de la
+  semilla o cualquiera guardado en `intranet.campos`).
+- Un día apagado, con tarjas o sin grupo inserta una sola fila por fecha.
+  Un envío ya hecho no se repite: hay lock y un índice único de `enviado`.
+- El cron vive en el paquete aparte porque la imagen de ChatAI no copia
+  `automations/`. La imagen del job sí copia el SQL de `sql/intranet/`.
 - El workflow de GitHub construye la imagen. Si faltan `WHAPI_TOKEN` o
   `WHAPI_URL` en los secretos, no actualiza el Cloud Run Job y no falla
   el workflow. Hoy esos secretos no están.
 
 ## Implemented
 
-- `sql/intranet/05_alerta_tarjas.sql` — campos, alerta y historial
+- `sql/intranet/05_alerta_tarjas.sql`, `06_alerta_mensaje.sql`, `07_alerta_envio_unico.sql`
 - `automations/alerta_tarjas/` — comando `run`, comando `prueba`, imagen y `deploy_job.sh`
 - `.github/workflows/alerta_tarjas_job.yml` — build del job; el scheduler queda afuera
 - `chatai/backend/controllers/alertas_controller.py` — página y API de administrador
@@ -87,7 +88,7 @@ Comandos, desde `automations/alerta_tarjas/`:
 
 ## Tests
 
-- `automations/alerta_tarjas/tests/test_decision.py`: 16 passed, 0 failed.
+- `automations/alerta_tarjas/tests/test_decision.py`: 19 passed, 0 failed.
   No usan Whapi ni la base. Cubren el sábado de KONTROLAG, el día con
   tarjas, el envío único, la falta de grupo, la alerta apagada, el destino
   de la prueba y el cruce sin acentos.

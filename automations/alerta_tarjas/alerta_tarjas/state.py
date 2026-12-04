@@ -61,21 +61,29 @@ def connect():
     )
 
 
-def schema_file() -> Path | None:
+def schema_files() -> list[Path]:
     here = Path(__file__).resolve()
+    names = ("05_alerta_tarjas.sql", "06_alerta_mensaje.sql", "07_alerta_envio_unico.sql")
     for parent in here.parents:
-        candidate = parent / "sql" / "intranet" / "05_alerta_tarjas.sql"
-        if candidate.is_file():
-            return candidate
-    return None
+        folder = parent / "sql" / "intranet"
+        paths = [folder / name for name in names]
+        if paths[0].is_file():
+            return [path for path in paths if path.is_file()]
+    return []
+
+
+def schema_file() -> Path | None:
+    files = schema_files()
+    return files[0] if files else None
 
 
 def ensure_schema(conn) -> None:
-    path = schema_file()
-    if path is None:
+    paths = schema_files()
+    if not paths:
         return
     with conn.cursor() as cur:
-        cur.execute(path.read_text(encoding="utf-8"))
+        for path in paths:
+            cur.execute(path.read_text(encoding="utf-8"))
     conn.commit()
 
 
@@ -84,7 +92,7 @@ def load_alerta(conn) -> dict | None:
         cur.execute(
             """
             SELECT "id", "nombre", "activo", "hora"::text AS hora,
-                   "grupo_prueba_id", "grupo_prueba_nombre"
+                   "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
             FROM intranet.alerta
             WHERE "id" = %s
             """,
@@ -116,9 +124,48 @@ def load_campos(conn) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+def load_group_ids(conn) -> set[str]:
+    """Every campo group, including inactive ones. The prueba must not use them."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT "id_grupo_whapi"
+            FROM intranet.campos
+            WHERE btrim(coalesce("id_grupo_whapi", '')) <> ''
+            """
+        )
+        return {row[0].strip() for row in cur.fetchall() if row[0] and row[0].strip()}
+
+
 def has_tarjas(conn, nombre: str, yesterday: date) -> bool:
     with conn.cursor() as cur:
         cur.execute(TARJAS_EXISTS_SQL, (yesterday, nombre))
+        row = cur.fetchone()
+    return bool(row and row[0])
+
+
+def lock_envio(conn, id_campo: str, yesterday: date) -> None:
+    """Hold until this transaction commits, so two runs cannot both send."""
+    token = f"{ALERTA_ID}:{id_campo}:{yesterday.isoformat()}"
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (token,))
+
+
+def already_noted(conn, id_campo: str, yesterday: date, motivo: str) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM intranet.alerta_envio
+                WHERE "alerta_id" = %s
+                  AND "id_campo" = %s
+                  AND "fecha_revisada" = %s
+                  AND "motivo" = %s
+            )
+            """,
+            (ALERTA_ID, id_campo, yesterday, motivo),
+        )
         row = cur.fetchone()
     return bool(row and row[0])
 

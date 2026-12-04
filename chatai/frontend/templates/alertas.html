@@ -16,18 +16,30 @@
   <p class="err-text" id="al-error" hidden></p>
   <p id="al-status" class="al-status">Cargando…</p>
 
-  <form id="al-switch" class="filter-bar" onsubmit="return false" hidden>
-    <div class="al-check">
-      <label for="al-activo">Alerta activa</label>
+  <form id="al-switch" class="al-switch" onsubmit="return false" hidden>
+    <h2>Alerta tarjas registro</h2>
+    <label class="al-toggle">
       <input id="al-activo" type="checkbox" />
+      <span class="al-toggle-track" aria-hidden="true"></span>
+      <span id="al-activo-text">Activada</span>
+    </label>
+  </form>
+
+  <form id="al-mensaje" class="table-card al-mensaje" onsubmit="return false" hidden>
+    <div class="table-header">
+      <span>Mensaje</span>
+      <span class="al-tokens">{fecha} es el día · {campo} es el nombre del campo</span>
     </div>
-    <div>
-      <label>Hora</label>
-      <p id="al-hora" class="al-static">08:00</p>
-    </div>
-    <div>
-      <label>Grupo de prueba</label>
-      <p id="al-prueba-nombre" class="al-static"></p>
+    <div class="al-mensaje-body">
+      <label class="al-sr" for="al-template">Mensaje</label>
+      <textarea id="al-template" class="al-template" rows="3" maxlength="500"></textarea>
+      <div class="al-mensaje-foot">
+        <div class="al-preview-wrap">
+          <p class="al-preview-label">Así llega al grupo</p>
+          <p class="al-preview" id="al-preview"></p>
+        </div>
+        <button type="button" class="btn btn-secondary" id="al-save-mensaje">Guardar mensaje</button>
+      </div>
     </div>
   </form>
 
@@ -84,14 +96,131 @@
 }
 .al-head .btn { flex-shrink: 0; margin-top: 4px; }
 .al-status { color: var(--text-muted); margin: 0 0 12px; }
-.al-static { margin: 6px 0 0; font-size: 14px; }
-.al-check { display: flex; flex-direction: column; gap: 6px; }
+.al-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.al-switch h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.al-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.al-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.al-toggle-track {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: #d9d1c7;
+  position: relative;
+  transition: background .15s ease;
+}
+.al-toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s ease;
+}
+.al-toggle input:checked + .al-toggle-track { background: var(--terra); }
+.al-toggle input:checked + .al-toggle-track::after { transform: translateX(18px); }
+.al-toggle input:focus-visible + .al-toggle-track {
+  box-shadow: 0 0 0 3px rgba(196, 80, 58, 0.2);
+}
 .al-day { text-align: center; width: 36px; }
 .al-day-cell { text-align: center; }
 .al-grupo, .al-nombre { width: 100%; min-width: 140px; }
 #al-card, #al-hist-card { overflow-x: auto; }
 #al-card { margin-bottom: 16px; }
 .al-note { color: var(--text-muted); font-size: 12px; }
+.al-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.al-mensaje { margin-bottom: 16px; }
+.al-mensaje .table-header .al-tokens {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.al-mensaje-body { padding: 14px 16px 16px; }
+.al-template {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 92px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.al-template:focus {
+  outline: none;
+  border-color: var(--terra);
+  box-shadow: 0 0 0 3px rgba(196, 80, 58, 0.12);
+}
+.al-mensaje-foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+}
+.al-preview-wrap { flex: 1; min-width: 0; }
+.al-preview-label {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.al-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg, #F7F5F0);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.al-mensaje-foot .btn { flex-shrink: 0; }
+@media (max-width: 720px) {
+  .al-mensaje-foot { flex-direction: column; align-items: stretch; }
+}
 </style>
 <script src="/static/alertas.js?v={{ static_v }}"></script>
 {% endblock %}

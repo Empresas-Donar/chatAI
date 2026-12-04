@@ -9,8 +9,12 @@
   const histCard = document.getElementById('al-hist-card');
   const form = document.getElementById('al-switch');
   const activo = document.getElementById('al-activo');
-  const hora = document.getElementById('al-hora');
-  const pruebaNombre = document.getElementById('al-prueba-nombre');
+  const activoText = document.getElementById('al-activo-text');
+  const mensajeForm = document.getElementById('al-mensaje');
+  const templateEl = document.getElementById('al-template');
+  const previewEl = document.getElementById('al-preview');
+  const saveMensaje = document.getElementById('al-save-mensaje');
+  let latest = { ayer: '', campos: [] };
   const count = document.getElementById('al-count');
   const lead = document.getElementById('al-lead');
 
@@ -113,7 +117,7 @@
       envios.forEach(function (row) {
         const tr = document.createElement('tr');
         tr.appendChild(el('td', row.revisado_en));
-        tr.appendChild(el('td', row.id_campo));
+        tr.appendChild(el('td', row.campo || row.id_campo));
         tr.appendChild(el('td', row.fecha));
         tr.appendChild(el('td', row.motivo));
         tr.appendChild(el('td', row.mensaje || ''));
@@ -123,18 +127,38 @@
     histCard.hidden = false;
   }
 
+  function sampleCampo() {
+    const named = (latest.campos || []).find(function (campo) { return campo.nombre; });
+    return named ? named.nombre : 'Isla de Maipo';
+  }
+
+  function fillTemplate(template) {
+    return (template || '')
+      .split('{fecha}').join(latest.ayer || 'DD/MM/YYYY')
+      .split('{campo}').join(sampleCampo());
+  }
+
+  function renderPreview() {
+    const text = fillTemplate(templateEl.value);
+    previewEl.textContent = text;
+  }
+
   function applyHeader(data) {
+    latest.ayer = data.ayer || '';
+    latest.campos = data.campos || [];
     lead.textContent = 'Hoy ' + data.hoy + '. La revisión de las ' +
       ((data.alerta && data.alerta.hora) || '08:00') +
       ' mira el ' + data.ayer + '. Si ese día estaba marcado y no hay tarjas, se avisa al grupo del campo.';
     if (!data.alerta) {
       form.hidden = true;
+      mensajeForm.hidden = true;
       return;
     }
     form.hidden = false;
-    activo.checked = !!data.alerta.activo;
-    hora.textContent = data.alerta.hora || '08:00';
-    pruebaNombre.textContent = data.alerta.grupo_prueba_nombre || '';
+    mensajeForm.hidden = false;
+    setActivo(!!data.alerta.activo);
+    templateEl.value = data.alerta.mensaje || '';
+    renderPreview();
   }
 
   async function load() {
@@ -158,7 +182,7 @@
     if (!res.ok) return;
     const data = await res.json();
     renderHistory(data.envios || []);
-    if (data.alerta) activo.checked = !!data.alerta.activo;
+    if (data.alerta) setActivo(!!data.alerta.activo);
   }
 
   function value(tr, field) {
@@ -196,7 +220,34 @@
     statusEl.textContent = 'Campo ' + (saved.nombre || id) + ' guardado.';
   }
 
+  templateEl.addEventListener('input', renderPreview);
+
+  saveMensaje.addEventListener('click', async function () {
+    saveMensaje.disabled = true;
+    showError('');
+    const res = await fetch('/api/utilidades/alertas', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ activo: activo.checked, mensaje: templateEl.value }),
+    });
+    saveMensaje.disabled = false;
+    if (!res.ok) {
+      showError(await readError(res));
+      return;
+    }
+    const saved = await res.json();
+    templateEl.value = saved.mensaje || '';
+    renderPreview();
+    statusEl.textContent = 'Mensaje guardado.';
+  });
+
+  function setActivo(on) {
+    activo.checked = !!on;
+    activoText.textContent = on ? 'Activada' : 'Apagada';
+  }
+
   activo.addEventListener('change', async function () {
+    setActivo(activo.checked);
     showError('');
     const res = await fetch('/api/utilidades/alertas', {
       method: 'PATCH',
@@ -205,7 +256,7 @@
     });
     if (!res.ok) {
       showError(await readError(res));
-      activo.checked = !activo.checked;
+      setActivo(!activo.checked);
     }
   });
 

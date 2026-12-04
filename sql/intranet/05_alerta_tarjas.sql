@@ -48,8 +48,10 @@ CREATE TABLE IF NOT EXISTS intranet.alerta (
     hora TIME NOT NULL DEFAULT '08:00',
     grupo_prueba_id TEXT NOT NULL,
     grupo_prueba_nombre TEXT NOT NULL,
+    mensaje TEXT NOT NULL DEFAULT 'Alerta tarjas registro. Ayer {fecha} no hay tarjas registradas en {campo}. Por favor registrar la tarja.',
     CONSTRAINT intranet_alerta_id_chk CHECK (btrim(id) <> ''),
-    CONSTRAINT intranet_alerta_nombre_chk CHECK (btrim(nombre) <> '')
+    CONSTRAINT intranet_alerta_nombre_chk CHECK (btrim(nombre) <> ''),
+    CONSTRAINT intranet_alerta_mensaje_chk CHECK (btrim(mensaje) <> '')
 );
 
 COMMENT ON TABLE intranet.alerta IS

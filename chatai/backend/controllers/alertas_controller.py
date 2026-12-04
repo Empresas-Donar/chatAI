@@ -60,6 +60,10 @@ _FARM_GROUP_IDS = frozenset(
     }
 )
 _PRUEBA_GROUP_ID = "120363430827455202@g.us"
+_DEFAULT_MESSAGE = (
+    "Alerta tarjas registro. Ayer {fecha} no hay tarjas registradas en {campo}. "
+    "Por favor registrar la tarja."
+)
 
 _ID_RE = re.compile(r"^[0-9]{1,12}$")
 _GROUP_RE = re.compile(r"^[0-9]{6,30}@g\.us$")
@@ -105,18 +109,20 @@ ON CONFLICT ("id_campo") DO UPDATE SET
 """
 
 
-def _schema_file() -> Path | None:
+def _schema_files() -> list[Path]:
     here = Path(__file__).resolve()
+    names = ("05_alerta_tarjas.sql", "06_alerta_mensaje.sql", "07_alerta_envio_unico.sql")
     for parent in here.parents:
-        candidate = parent / "sql" / "intranet" / "05_alerta_tarjas.sql"
-        if candidate.is_file():
-            return candidate
-    return None
+        folder = parent / "sql" / "intranet"
+        paths = [folder / name for name in names]
+        if paths[0].is_file():
+            return [path for path in paths if path.is_file()]
+    return []
 
 
 def _ensure_schema() -> None:
-    path = _schema_file()
-    if path is None:
+    paths = _schema_files()
+    if not paths:
         logger.warning("alerta tarjas SQL is not in this image")
         return
     try:
@@ -126,7 +132,8 @@ def _ensure_schema() -> None:
         return
     try:
         with conn.cursor() as cur:
-            cur.execute(path.read_text(encoding="utf-8"))
+            for path in paths:
+                cur.execute(path.read_text(encoding="utf-8"))
         conn.commit()
     except Exception as exc:
         logger.warning("alerta tarjas schema failed: %s", exc.__class__.__name__)
@@ -142,6 +149,7 @@ def init(templates: Jinja2Templates) -> None:
 
 class AlertaIn(BaseModel):
     activo: bool
+    mensaje: str | None = None
 
 
 class CampoIn(BaseModel):
@@ -230,6 +238,20 @@ def _group_id(value: str | None) -> str | None:
     return text
 
 
+def _mensaje(value: str | None) -> str:
+    text = (value or "").replace("\r\n", "\n").strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="El mensaje no puede quedar vacío")
+    if len(text) > 500:
+        raise HTTPException(status_code=422, detail="El mensaje supera 500 caracteres")
+    if "{fecha}" not in text or "{campo}" not in text:
+        raise HTTPException(
+            status_code=422,
+            detail="El mensaje tiene que incluir {fecha} y {campo}",
+        )
+    return text
+
+
 def _group_name(value: str | None) -> str | None:
     text = (value or "").replace("\r", "").replace("\n", " ").strip()
     if not text:
@@ -250,22 +272,20 @@ def _require_token() -> tuple[str, str]:
     return url, token
 
 
-def _prueba_destination(group_id: str | None) -> str:
+def _prueba_destination(group_id: str | None, blocked: set[str]) -> str:
     target = (group_id or "").strip()
-    if target in _FARM_GROUP_IDS or target != _PRUEBA_GROUP_ID:
+    banned = set(_FARM_GROUP_IDS) | {item.strip() for item in blocked if item and item.strip()}
+    if not target or target in banned:
         raise HTTPException(
             status_code=409,
-            detail="La prueba solo puede ir al grupo Alerta Fallos Automatizacion.",
+            detail="La prueba solo puede ir al grupo de prueba, no al de un campo.",
         )
     return target
 
 
-def _prueba_message(hoy) -> str:
-    return (
-        "Prueba de Alerta tarjas registro. Fecha Chile "
-        f"{hoy.strftime('%d/%m/%Y')}. "
-        "Este mensaje no va a los grupos de los campos."
-    )
+def _render(template: str | None, nombre: str, day) -> str:
+    text = (template or "").strip() or _DEFAULT_MESSAGE
+    return text.replace("{fecha}", day.strftime("%d/%m/%Y")).replace("{campo}", nombre)
 
 
 def _redact(text: str, token: str) -> str:
@@ -322,7 +342,7 @@ def _load(conn) -> dict:
         cur.execute(
             """
             SELECT "id", "nombre", "activo", to_char("hora", 'HH24:MI') AS hora,
-                   "grupo_prueba_nombre"
+                   "grupo_prueba_nombre", "mensaje"
             FROM intranet.alerta
             WHERE "id" = %s
             """,
@@ -331,15 +351,18 @@ def _load(conn) -> dict:
         alerta_rows = _rows(cur)
         cur.execute(
             """
-            SELECT "id_campo",
-                   to_char("fecha_revisada", 'DD/MM/YYYY') AS fecha,
-                   "enviado",
-                   "motivo",
-                   to_char("revisado_en", 'DD/MM/YYYY HH24:MI') AS revisado_en,
-                   "mensaje"
-            FROM intranet.alerta_envio
-            WHERE "alerta_id" = %s
-            ORDER BY "revisado_en" DESC
+            SELECT e."id_campo",
+                   COALESCE(c."nombre", e."id_campo") AS campo,
+                   to_char(e."fecha_revisada", 'DD/MM/YYYY') AS fecha,
+                   e."enviado",
+                   e."motivo",
+                   to_char(e."revisado_en", 'DD/MM/YYYY HH24:MI') AS revisado_en,
+                   e."mensaje"
+            FROM intranet.alerta_envio e
+            LEFT JOIN appsheet.tarjas_campo c
+              ON c."id_campo"::text = e."id_campo"
+            WHERE e."alerta_id" = %s
+            ORDER BY e."revisado_en" DESC
             LIMIT 20
             """,
             (ALERTA_ID,),
@@ -349,6 +372,7 @@ def _load(conn) -> dict:
             envios.append(
                 {
                     "id_campo": row["id_campo"],
+                    "campo": row.get("campo") or row["id_campo"],
                     "fecha": row["fecha"] or "",
                     "enviado": bool(row["enviado"]),
                     "motivo": row["motivo"],
@@ -365,6 +389,7 @@ def _load(conn) -> dict:
             "activo": bool(row["activo"]),
             "hora": row["hora"] or "08:00",
             "grupo_prueba_nombre": row["grupo_prueba_nombre"] or "",
+            "mensaje": (row.get("mensaje") or "").strip() or _DEFAULT_MESSAGE,
         }
     return {
         "hoy": _fmt_date(now.date()),
@@ -382,15 +407,18 @@ async def list_alertas(_admin=Depends(require_admin)):
 
 @router.patch("/api/utilidades/alertas")
 async def update_alerta(body: AlertaIn, _admin=Depends(require_admin)):
+    mensaje = _mensaje(body.mensaje) if body.mensaje is not None else None
+
     def write(conn):
         with conn.cursor() as cur:
             cur.execute(
                 """
                 UPDATE intranet.alerta
-                SET "activo" = %s
+                SET "activo" = %s,
+                    "mensaje" = COALESCE(%s, "mensaje")
                 WHERE "id" = %s
                 """,
-                (body.activo, ALERTA_ID),
+                (body.activo, mensaje, ALERTA_ID),
             )
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="La alerta no está creada")
@@ -450,7 +478,7 @@ def _send_prueba(conn) -> dict:
     with conn.cursor() as cur:
         cur.execute(
             """
-            SELECT "grupo_prueba_id"
+            SELECT "grupo_prueba_id", "mensaje"
             FROM intranet.alerta
             WHERE "id" = %s
             """,
@@ -459,8 +487,27 @@ def _send_prueba(conn) -> dict:
         row = cur.fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="La alerta no está creada")
-        target = _prueba_destination(row[0])
-        body = _prueba_message(now.date())
+        cur.execute(
+            """
+            SELECT "id_grupo_whapi"
+            FROM intranet.campos
+            WHERE btrim(coalesce("id_grupo_whapi", '')) <> ''
+            """
+        )
+        blocked = {item[0].strip() for item in cur.fetchall() if item[0] and item[0].strip()}
+        cur.execute(
+            """
+            SELECT c."nombre"
+            FROM intranet.campos cam
+            JOIN appsheet.tarjas_campo c ON c."id_campo"::text = cam."id_campo"
+            WHERE cam."activo"
+            ORDER BY cam."id_campo"
+            LIMIT 1
+            """
+        )
+        named = cur.fetchone()
+        target = _prueba_destination(row[0], blocked)
+        body = _render(row[1], (named[0] if named else "") or "el campo", now.date() - timedelta(days=1))
         try:
             response = httpx.post(
                 f"{url}/messages/text",

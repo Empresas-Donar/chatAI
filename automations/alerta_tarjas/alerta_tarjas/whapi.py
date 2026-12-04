@@ -35,11 +35,12 @@ def post_text(
     body: str,
     *,
     allow_farms: bool = True,
+    blocked: set[str] | None = None,
     client: httpx.Client | None = None,
 ) -> tuple[int, str]:
     """POST /messages/text. allow_farms is false only for the prueba command."""
     if not allow_farms:
-        prueba_destination(to)
+        prueba_destination(to, blocked)
     url, token = _config()
     headers = {
         "Authorization": f"Bearer {token}",
