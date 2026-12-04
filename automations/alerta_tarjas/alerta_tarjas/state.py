@@ -63,7 +63,12 @@ def connect():
 
 def schema_files() -> list[Path]:
     here = Path(__file__).resolve()
-    names = ("05_alerta_tarjas.sql", "06_alerta_mensaje.sql", "07_alerta_envio_unico.sql")
+    names = (
+        "05_alerta_tarjas.sql",
+        "06_alerta_mensaje.sql",
+        "07_alerta_envio_unico.sql",
+        "08_alerta_campos.sql",
+    )
     for parent in here.parents:
         folder = parent / "sql" / "intranet"
         paths = [folder / name for name in names]
@@ -87,23 +92,41 @@ def ensure_schema(conn) -> None:
     conn.commit()
 
 
-def load_alerta(conn) -> dict | None:
+_ALERTA_COLUMNS = """
+    "id", "nombre", "activo", "hora"::text AS hora,
+    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
+"""
+
+
+def load_alerta(conn, alerta_id: str = ALERTA_ID) -> dict | None:
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
-            """
-            SELECT "id", "nombre", "activo", "hora"::text AS hora,
-                   "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
+            f"""
+            SELECT {_ALERTA_COLUMNS}
             FROM intranet.alerta
             WHERE "id" = %s
             """,
-            (ALERTA_ID,),
+            (alerta_id,),
         )
         row = cur.fetchone()
     return dict(row) if row else None
 
 
-def load_campos(conn) -> list[dict]:
-    """Active intranet.campos rows, with the name from tarjas_campo."""
+def load_alertas(conn) -> list[dict]:
+    """Every alert row. The caller decides which active ones to run."""
+    with conn.cursor(cursor_factory=RealDictCursor) as cur:
+        cur.execute(
+            f"""
+            SELECT {_ALERTA_COLUMNS}
+            FROM intranet.alerta
+            ORDER BY "id"
+            """
+        )
+        return [dict(row) for row in cur.fetchall()]
+
+
+def load_campos(conn, alerta_id: str = ALERTA_ID) -> list[dict]:
+    """Active campos of one alert, with the name from tarjas_campo."""
     columns = ", ".join(f'cam."{day}"' for day in WEEKDAYS)
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
@@ -117,8 +140,10 @@ def load_campos(conn) -> list[dict]:
             JOIN appsheet.tarjas_campo c
               ON c."id_campo"::text = cam."id_campo"
             WHERE cam."activo"
+              AND cam."alerta_id" = %s
             ORDER BY cam."id_campo"
-            """
+            """,
+            (alerta_id,),
         )
         rows = cur.fetchall()
     return [dict(row) for row in rows]
@@ -137,6 +162,20 @@ def load_group_ids(conn) -> set[str]:
         return {row[0].strip() for row in cur.fetchall() if row[0] and row[0].strip()}
 
 
+def tarjas_names(conn, yesterday: date) -> set[str]:
+    """One read of yesterday's pagos. Names are already folded."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT upper(btrim(unaccent(coalesce("nombre_campo", ''))))
+            FROM appsheet.tarjas_pagos
+            WHERE "fecha"::date = %s
+            """,
+            (yesterday,),
+        )
+        return {row[0] for row in cur.fetchall() if row[0]}
+
+
 def has_tarjas(conn, nombre: str, yesterday: date) -> bool:
     with conn.cursor() as cur:
         cur.execute(TARJAS_EXISTS_SQL, (yesterday, nombre))
@@ -144,14 +183,14 @@ def has_tarjas(conn, nombre: str, yesterday: date) -> bool:
     return bool(row and row[0])
 
 
-def lock_envio(conn, id_campo: str, yesterday: date) -> None:
+def lock_envio(conn, alerta_id: str, id_campo: str, yesterday: date) -> None:
     """Hold until this transaction commits, so two runs cannot both send."""
-    token = f"{ALERTA_ID}:{id_campo}:{yesterday.isoformat()}"
+    token = f"{alerta_id}:{id_campo}:{yesterday.isoformat()}"
     with conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (token,))
 
 
-def already_noted(conn, id_campo: str, yesterday: date, motivo: str) -> bool:
+def already_noted(conn, alerta_id: str, id_campo: str, yesterday: date, motivo: str) -> bool:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -164,13 +203,13 @@ def already_noted(conn, id_campo: str, yesterday: date, motivo: str) -> bool:
                   AND "motivo" = %s
             )
             """,
-            (ALERTA_ID, id_campo, yesterday, motivo),
+            (alerta_id, id_campo, yesterday, motivo),
         )
         row = cur.fetchone()
     return bool(row and row[0])
 
 
-def already_sent(conn, id_campo: str, yesterday: date) -> bool:
+def already_sent(conn, alerta_id: str, id_campo: str, yesterday: date) -> bool:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -183,7 +222,7 @@ def already_sent(conn, id_campo: str, yesterday: date) -> bool:
                   AND "enviado"
             )
             """,
-            (ALERTA_ID, id_campo, yesterday),
+            (alerta_id, id_campo, yesterday),
         )
         row = cur.fetchone()
     return bool(row and row[0])
@@ -192,6 +231,7 @@ def already_sent(conn, id_campo: str, yesterday: date) -> bool:
 def insert_envio(
     conn,
     *,
+    alerta_id: str,
     id_campo: str,
     fecha_revisada: date,
     enviado: bool,
@@ -219,7 +259,7 @@ def insert_envio(
             """,
             (
                 row_id,
-                ALERTA_ID,
+                alerta_id,
                 id_campo,
                 fecha_revisada,
                 enviado,

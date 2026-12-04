@@ -27,19 +27,46 @@ CREATE TABLE IF NOT EXISTS intranet.campos (
 COMMENT ON TABLE intranet.campos IS
     'Días de trabajo y grupo de WhatsApp por campo. El nombre sale de appsheet.tarjas_campo.';
 
-INSERT INTO intranet.campos (
-    id_campo, id_grupo_whapi, nombre_grupo, activo,
-    lunes, martes, miercoles, jueves, viernes, sabado, domingo
-) VALUES
-    ('1', '120363191644275295@g.us', 'Tarjas Talagante', TRUE,
-     TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
-    ('2', '120363211224471586@g.us', 'Tarjas Isla de Maipo', TRUE,
-     TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
-    ('3', '120363215306582641@g.us', 'Tarjas Zuñiga', TRUE,
-     TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
-    ('4', '120363319703806647@g.us', 'Tarjas Kontrolag ', TRUE,
-     TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)
-ON CONFLICT (id_campo) DO NOTHING;
+-- After 08 the key is (alerta_id, id_campo). This seed runs on every start,
+-- before and after that change, and never overwrites an edit.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = 'intranet'
+          AND table_name = 'campos'
+          AND column_name = 'alerta_id'
+    ) THEN
+        INSERT INTO intranet.campos (
+            alerta_id, id_campo, id_grupo_whapi, nombre_grupo, activo,
+            lunes, martes, miercoles, jueves, viernes, sabado, domingo
+        ) VALUES
+            ('alerta-tarjas-registro', '1', '120363191644275295@g.us', 'Tarjas Talagante', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+            ('alerta-tarjas-registro', '2', '120363211224471586@g.us', 'Tarjas Isla de Maipo', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+            ('alerta-tarjas-registro', '3', '120363215306582641@g.us', 'Tarjas Zuñiga', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+            ('alerta-tarjas-registro', '4', '120363319703806647@g.us', 'Tarjas Kontrolag ', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)
+        ON CONFLICT (alerta_id, id_campo) DO NOTHING;
+    ELSE
+        INSERT INTO intranet.campos (
+            id_campo, id_grupo_whapi, nombre_grupo, activo,
+            lunes, martes, miercoles, jueves, viernes, sabado, domingo
+        ) VALUES
+            ('1', '120363191644275295@g.us', 'Tarjas Talagante', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+            ('2', '120363211224471586@g.us', 'Tarjas Isla de Maipo', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+            ('3', '120363215306582641@g.us', 'Tarjas Zuñiga', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE),
+            ('4', '120363319703806647@g.us', 'Tarjas Kontrolag ', TRUE,
+             TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE)
+        ON CONFLICT (id_campo) DO NOTHING;
+    END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS intranet.alerta (
     id TEXT PRIMARY KEY,

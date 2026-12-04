@@ -14,17 +14,19 @@ from alerta_tarjas.decision import WEEKDAYS
 from alerta_tarjas.decision import accepted
 from alerta_tarjas.decision import dispatch_prueba
 from alerta_tarjas.decision import plan
+from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
 from alerta_tarjas.state import connect
 from alerta_tarjas.state import ensure_schema
-from alerta_tarjas.state import has_tarjas
 from alerta_tarjas.state import insert_envio
 from alerta_tarjas.state import load_alerta
+from alerta_tarjas.state import load_alertas
 from alerta_tarjas.state import load_campos
 from alerta_tarjas.state import load_group_ids
 from alerta_tarjas.state import lock_envio
+from alerta_tarjas.state import tarjas_names
 from alerta_tarjas.whapi import WhapiConfigError
 from alerta_tarjas.whapi import post_text
 from alerta_tarjas.whapi import redact
@@ -78,82 +80,103 @@ def execute_run() -> int:
     conn = connect()
     try:
         ensure_schema(conn)
-        alerta = load_alerta(conn)
-        if alerta is None:
-            log.error("intranet.alerta row alerta-tarjas-registro is missing")
+        alertas = load_alertas(conn)
+        if not alertas:
+            log.error("intranet.alerta has no rows")
             return 1
-        if not alerta["activo"]:
+        active = [
+            row
+            for row in alertas
+            if row["activo"] and str(row["id"]).startswith("alerta-tarjas")
+        ]
+        if not active:
             log.info("alerta inactive")
             return 0
-        actions = plan(
-            _campos(load_campos(conn)),
-            yesterday=yesterday,
-            alerta_activa=True,
-            has_tarjas=lambda nombre, day: has_tarjas(conn, nombre, day),
-            already_sent=lambda id_campo, day: already_sent(conn, id_campo, day),
-            template=alerta.get("mensaje"),
-        )
+        names = tarjas_names(conn, yesterday)
         failed = False
-        quiet = {"dia_apagado", "con_registro", "sin_grupo"}
-        for action in actions:
-            if not action.record:
-                log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
-                continue
-            lock_envio(conn, action.id_campo, yesterday)
-            if already_sent(conn, action.id_campo, yesterday):
-                conn.commit()
-                log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
-                continue
-            if action.motivo in quiet and already_noted(conn, action.id_campo, yesterday, action.motivo or ""):
-                conn.commit()
-                continue
-            motivo = action.motivo
-            enviado = False
-            enviado_en = None
-            mensaje = action.message
-            grupo = action.group_id if action.send else None
-            if action.send:
-                try:
-                    status, _body = post_text(action.group_id or "", action.message or "", allow_farms=True)
-                except WhapiConfigError:
-                    raise
-                except Exception:
-                    log.exception("whapi failed for campo %s", action.id_campo)
-                    motivo = "error"
-                    failed = True
-                else:
-                    if accepted(status):
-                        enviado = True
-                        motivo = "enviado"
-                        enviado_en = now
-                    else:
-                        log.error("whapi status %s for campo %s", status, action.id_campo)
-                        motivo = "error"
-                        failed = True
-            try:
-                insert_envio(
-                    conn,
-                    id_campo=action.id_campo,
-                    fecha_revisada=yesterday,
-                    enviado=enviado,
-                    motivo=motivo or "error",
-                    id_grupo_whapi=grupo if action.send else action.group_id,
-                    mensaje=mensaje if action.send else None,
-                    revisado_en=now,
-                    enviado_en=enviado_en,
-                )
-                conn.commit()
-            except pg_errors.UniqueViolation:
-                conn.rollback()
-                log.info("campo %s envío ya registrado para %s", action.id_campo, yesterday.isoformat())
-                continue
-            log.info("campo %s motivo=%s", action.id_campo, motivo)
+        for alerta in active:
+            alerta_id = alerta["id"]
+            actions = plan(
+                _campos(load_campos(conn, alerta_id)),
+                yesterday=yesterday,
+                alerta_activa=True,
+                has_tarjas=lambda nombre, day, found=names: fold_name(nombre) in found,
+                already_sent=lambda id_campo, day, alerta_id=alerta_id: already_sent(
+                    conn, alerta_id, id_campo, day
+                ),
+                template=alerta.get("mensaje"),
+            )
+            if _record(conn, alerta_id, actions, yesterday, now):
+                failed = True
         return 1 if failed else 0
     except Exception:
         conn.rollback()
         raise
     finally:
         conn.close()
+
+
+def _record(conn, alerta_id: str, actions, yesterday, now) -> bool:
+    """Write one alert's actions. True when a WhatsApp send failed."""
+    failed = False
+    quiet = {"dia_apagado", "con_registro", "sin_grupo"}
+    for action in actions:
+        if not action.record:
+            log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
+            continue
+        lock_envio(conn, alerta_id, action.id_campo, yesterday)
+        if already_sent(conn, alerta_id, action.id_campo, yesterday):
+            conn.commit()
+            log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
+            continue
+        if action.motivo in quiet and already_noted(
+            conn, alerta_id, action.id_campo, yesterday, action.motivo or ""
+        ):
+            conn.commit()
+            continue
+        motivo = action.motivo
+        enviado = False
+        enviado_en = None
+        mensaje = action.message
+        grupo = action.group_id if action.send else None
+        if action.send:
+            try:
+                status, _body = post_text(action.group_id or "", action.message or "", allow_farms=True)
+            except WhapiConfigError:
+                raise
+            except Exception:
+                log.exception("whapi failed for campo %s", action.id_campo)
+                motivo = "error"
+                failed = True
+            else:
+                if accepted(status):
+                    enviado = True
+                    motivo = "enviado"
+                    enviado_en = now
+                else:
+                    log.error("whapi status %s for campo %s", status, action.id_campo)
+                    motivo = "error"
+                    failed = True
+        try:
+            insert_envio(
+                conn,
+                alerta_id=alerta_id,
+                id_campo=action.id_campo,
+                fecha_revisada=yesterday,
+                enviado=enviado,
+                motivo=motivo or "error",
+                id_grupo_whapi=grupo if action.send else action.group_id,
+                mensaje=mensaje if action.send else None,
+                revisado_en=now,
+                enviado_en=enviado_en,
+            )
+            conn.commit()
+        except pg_errors.UniqueViolation:
+            conn.rollback()
+            log.info("campo %s envío ya registrado para %s", action.id_campo, yesterday.isoformat())
+            continue
+        log.info("%s campo %s motivo=%s", alerta_id, action.id_campo, motivo)
+    return failed
 
 
 def execute_prueba() -> int:
@@ -195,6 +218,7 @@ def execute_prueba() -> int:
         print(f"body={printed}")
         insert_envio(
             conn,
+            alerta_id=alerta["id"],
             id_campo="prueba",
             fecha_revisada=now.date(),
             enviado=enviado,

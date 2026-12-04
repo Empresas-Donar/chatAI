@@ -84,7 +84,9 @@ SELECT
   cam."id_grupo_whapi",
   cam."nombre_grupo"
 FROM appsheet.tarjas_campo c
-LEFT JOIN intranet.campos cam ON cam."id_campo" = c."id_campo"::text
+LEFT JOIN intranet.campos cam
+  ON cam."id_campo" = c."id_campo"::text
+ AND cam."alerta_id" = 'alerta-tarjas-registro'
 ORDER BY c."id_campo"
 """
 
@@ -92,10 +94,10 @@ _ONE_SQL = _LIST_SQL.replace("ORDER BY c.\"id_campo\"", "") + " WHERE c.\"id_cam
 
 _UPSERT_SQL = """
 INSERT INTO intranet.campos (
-    "id_campo", "id_grupo_whapi", "nombre_grupo", "activo",
+    "alerta_id", "id_campo", "id_grupo_whapi", "nombre_grupo", "activo",
     "lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"
-) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT ("id_campo") DO UPDATE SET
+) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT ("alerta_id", "id_campo") DO UPDATE SET
     "id_grupo_whapi" = EXCLUDED."id_grupo_whapi",
     "nombre_grupo" = EXCLUDED."nombre_grupo",
     "activo" = EXCLUDED."activo",
@@ -111,7 +113,12 @@ ON CONFLICT ("id_campo") DO UPDATE SET
 
 def _schema_files() -> list[Path]:
     here = Path(__file__).resolve()
-    names = ("05_alerta_tarjas.sql", "06_alerta_mensaje.sql", "07_alerta_envio_unico.sql")
+    names = (
+        "05_alerta_tarjas.sql",
+        "06_alerta_mensaje.sql",
+        "07_alerta_envio_unico.sql",
+        "08_alerta_campos.sql",
+    )
     for parent in here.parents:
         folder = parent / "sql" / "intranet"
         paths = [folder / name for name in names]
@@ -450,6 +457,7 @@ async def update_campo(id_campo: str, body: CampoIn, _admin=Depends(require_admi
             cur.execute(
                 _UPSERT_SQL,
                 (
+                    ALERTA_ID,
                     id_campo,
                     group,
                     nombre_grupo,
@@ -501,9 +509,11 @@ def _send_prueba(conn) -> dict:
             FROM intranet.campos cam
             JOIN appsheet.tarjas_campo c ON c."id_campo"::text = cam."id_campo"
             WHERE cam."activo"
+              AND cam."alerta_id" = %s
             ORDER BY cam."id_campo"
             LIMIT 1
-            """
+            """,
+            (ALERTA_ID,),
         )
         named = cur.fetchone()
         target = _prueba_destination(row[0], blocked)

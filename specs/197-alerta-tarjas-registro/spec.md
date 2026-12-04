@@ -58,6 +58,9 @@ guardado. No se inventa una persona.
   semilla o cualquiera guardado en `intranet.campos`).
 - Un día apagado, con tarjas o sin grupo inserta una sola fila por fecha.
   Un envío ya hecho no se repite: hay lock y un índice único de `enviado`.
+- `intranet.campos` pertenece a una alerta (`alerta_id` + `id_campo`).
+  El job recorre cada alerta activa `alerta-tarjas*` con sus propios campos
+  y lee `tarjas_pagos` una sola vez.
 - El cron vive en el paquete aparte porque la imagen de ChatAI no copia
   `automations/`. La imagen del job sí copia el SQL de `sql/intranet/`.
 - El workflow de GitHub construye la imagen. Si faltan `WHAPI_TOKEN` o
@@ -66,7 +69,7 @@ guardado. No se inventa una persona.
 
 ## Implemented
 
-- `sql/intranet/05_alerta_tarjas.sql`, `06_alerta_mensaje.sql`, `07_alerta_envio_unico.sql`
+- `sql/intranet/05_alerta_tarjas.sql`, `06_alerta_mensaje.sql`, `07_alerta_envio_unico.sql`, `08_alerta_campos.sql`
 - `automations/alerta_tarjas/` — comando `run`, comando `prueba`, imagen y `deploy_job.sh`
 - `.github/workflows/alerta_tarjas_job.yml` — build del job; el scheduler queda afuera
 - `chatai/backend/controllers/alertas_controller.py` — página y API de administrador
