@@ -11,7 +11,7 @@ import psycopg2
 from dotenv import load_dotenv
 from psycopg2.extras import RealDictCursor
 
-from alerta_tarjas.decision import ALERTA_ID
+from alerta_tarjas.decision import ALERT_ID
 from alerta_tarjas.decision import WEEKDAYS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,32 +92,32 @@ def ensure_schema(conn) -> None:
     conn.commit()
 
 
-_ALERTA_COLUMNS = """
+_ALERT_COLUMNS = """
     "id", "nombre", "activo", "hora"::text AS hora,
     "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
 """
 
 
-def load_alerta(conn, alerta_id: str = ALERTA_ID) -> dict | None:
+def load_alert(conn, alert_id: str = ALERT_ID) -> dict | None:
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
             f"""
-            SELECT {_ALERTA_COLUMNS}
+            SELECT {_ALERT_COLUMNS}
             FROM intranet.alerta
             WHERE "id" = %s
             """,
-            (alerta_id,),
+            (alert_id,),
         )
         row = cur.fetchone()
     return dict(row) if row else None
 
 
-def load_alertas(conn) -> list[dict]:
+def load_alerts(conn) -> list[dict]:
     """Every alert row. The caller decides which active ones to run."""
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
             f"""
-            SELECT {_ALERTA_COLUMNS}
+            SELECT {_ALERT_COLUMNS}
             FROM intranet.alerta
             ORDER BY "id"
             """
@@ -125,8 +125,8 @@ def load_alertas(conn) -> list[dict]:
         return [dict(row) for row in cur.fetchall()]
 
 
-def load_campos(conn, alerta_id: str = ALERTA_ID) -> list[dict]:
-    """Active campos of one alert, with the name from tarjas_campo."""
+def load_farms(conn, alert_id: str = ALERT_ID) -> list[dict]:
+    """Active farms of one alert, with the name from tarjas_campo."""
     columns = ", ".join(f'cam."{day}"' for day in WEEKDAYS)
     with conn.cursor(cursor_factory=RealDictCursor) as cur:
         cur.execute(
@@ -143,7 +143,7 @@ def load_campos(conn, alerta_id: str = ALERTA_ID) -> list[dict]:
               AND cam."alerta_id" = %s
             ORDER BY cam."id_campo"
             """,
-            (alerta_id,),
+            (alert_id,),
         )
         rows = cur.fetchall()
     return [dict(row) for row in rows]
@@ -176,21 +176,21 @@ def tarjas_names(conn, yesterday: date) -> set[str]:
         return {row[0] for row in cur.fetchall() if row[0]}
 
 
-def has_tarjas(conn, nombre: str, yesterday: date) -> bool:
+def has_registered_rows(conn, farm_name: str, yesterday: date) -> bool:
     with conn.cursor() as cur:
-        cur.execute(TARJAS_EXISTS_SQL, (yesterday, nombre))
+        cur.execute(TARJAS_EXISTS_SQL, (yesterday, farm_name))
         row = cur.fetchone()
     return bool(row and row[0])
 
 
-def lock_envio(conn, alerta_id: str, id_campo: str, yesterday: date) -> None:
+def lock_send(conn, alert_id: str, farm_id: str, yesterday: date) -> None:
     """Hold until this transaction commits, so two runs cannot both send."""
-    token = f"{alerta_id}:{id_campo}:{yesterday.isoformat()}"
+    token = f"{alert_id}:{farm_id}:{yesterday.isoformat()}"
     with conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (token,))
 
 
-def already_noted(conn, alerta_id: str, id_campo: str, yesterday: date, motivo: str) -> bool:
+def already_noted(conn, alert_id: str, farm_id: str, yesterday: date, reason: str) -> bool:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -203,13 +203,13 @@ def already_noted(conn, alerta_id: str, id_campo: str, yesterday: date, motivo: 
                   AND "motivo" = %s
             )
             """,
-            (alerta_id, id_campo, yesterday, motivo),
+            (alert_id, farm_id, yesterday, reason),
         )
         row = cur.fetchone()
     return bool(row and row[0])
 
 
-def already_sent(conn, alerta_id: str, id_campo: str, yesterday: date) -> bool:
+def already_sent(conn, alert_id: str, farm_id: str, yesterday: date) -> bool:
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -222,24 +222,24 @@ def already_sent(conn, alerta_id: str, id_campo: str, yesterday: date) -> bool:
                   AND "enviado"
             )
             """,
-            (alerta_id, id_campo, yesterday),
+            (alert_id, farm_id, yesterday),
         )
         row = cur.fetchone()
     return bool(row and row[0])
 
 
-def insert_envio(
+def insert_send(
     conn,
     *,
-    alerta_id: str,
-    id_campo: str,
-    fecha_revisada: date,
-    enviado: bool,
-    motivo: str,
-    id_grupo_whapi: str | None,
+    alert_id: str,
+    farm_id: str,
+    reviewed_on: date,
+    sent: bool,
+    reason: str,
+    group_id: str | None,
     message: str | None,
-    revisado_en: datetime,
-    enviado_en: datetime | None,
+    reviewed_at: datetime,
+    sent_at: datetime | None,
 ) -> str:
     row_id = str(uuid.uuid4())
     with conn.cursor() as cur:
@@ -259,16 +259,16 @@ def insert_envio(
             """,
             (
                 row_id,
-                alerta_id,
-                id_campo,
-                fecha_revisada,
-                enviado,
-                motivo,
-                id_grupo_whapi,
+                alert_id,
+                farm_id,
+                reviewed_on,
+                sent,
+                reason,
+                group_id,
                 message,
-                revisado_en,
-                enviado_en,
-                enviado_en,
+                reviewed_at,
+                sent_at,
+                sent_at,
             ),
         )
     return row_id

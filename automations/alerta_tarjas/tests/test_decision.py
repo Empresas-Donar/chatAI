@@ -9,7 +9,7 @@ import pytest
 from alerta_tarjas.decision import FARM_GROUP_IDS
 from alerta_tarjas.decision import TRIAL_GROUP_ID
 from alerta_tarjas.decision import WEEKDAYS
-from alerta_tarjas.decision import Campo
+from alerta_tarjas.decision import Farm
 from alerta_tarjas.decision import alert_message
 from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import dispatch_trial
@@ -31,23 +31,23 @@ def _days(**off):
     return {day: not off.get(day, False) for day in WEEKDAYS}
 
 
-def _campo(id_campo, nombre, group, dias, activo=True):
-    return Campo(id_campo, nombre, group, activo, dias)
+def _farm(farm_id, name, group_id, days, active=True):
+    return Farm(farm_id, name, group_id, active, days)
 
 
 def _isla():
-    return _campo("2", "Isla de Maipo", ISLA, _days())
+    return _farm("2", "Isla de Maipo", ISLA, _days())
 
 
 def _kontrolag():
-    return _campo("4", "KONTROLAG", KONTROLAG, _days(sabado=True, domingo=True))
+    return _farm("4", "KONTROLAG", KONTROLAG, _days(sabado=True, domingo=True))
 
 
-def _no(nombre, day):
+def _no(name, day):
     return False
 
 
-def _never_sent(id_campo, day):
+def _never_sent(farm_id, day):
     return False
 
 
@@ -55,45 +55,45 @@ def test_kontrolag_saturday_does_not_send():
     assert SATURDAY.weekday() == 5
     assert WEEKDAYS[5] == "sabado"
 
-    def has_tarjas(nombre, day):
+    def has_rows_fn(name, day):
         raise AssertionError("a day off does not look for tarjas")
 
     actions = plan(
         [_kontrolag()],
         yesterday=SATURDAY,
-        alerta_activa=True,
-        has_tarjas=has_tarjas,
+        alert_active=True,
+        has_rows=has_rows_fn,
         already_sent=_never_sent,
     )
     assert len(actions) == 1
     assert actions[0].send is False
-    assert actions[0].motivo == "dia_apagado"
+    assert actions[0].reason == "dia_apagado"
     assert actions[0].record is True
 
 
 def test_workday_with_pagos_does_not_send():
     assert YESTERDAY.weekday() == 2
 
-    def has_tarjas(nombre, day):
-        return names_match(nombre, "ISLA DE MAIPO")
+    def has_rows_fn(name, day):
+        return names_match(name, "ISLA DE MAIPO")
 
     actions = plan(
         [_isla()],
         yesterday=YESTERDAY,
-        alerta_activa=True,
-        has_tarjas=has_tarjas,
+        alert_active=True,
+        has_rows=has_rows_fn,
         already_sent=_never_sent,
     )
     assert actions[0].send is False
-    assert actions[0].motivo == "con_registro"
+    assert actions[0].reason == "con_registro"
     assert actions[0].message is None
 
 
 def test_workday_without_pagos_sends_once():
     sent = set()
 
-    def already(id_campo, day):
-        return (id_campo, day) in sent
+    def already(farm_id, day):
+        return (farm_id, day) in sent
 
     calls = []
 
@@ -104,13 +104,13 @@ def test_workday_without_pagos_sends_once():
     actions = plan(
         [_isla()],
         yesterday=YESTERDAY,
-        alerta_activa=True,
-        has_tarjas=_no,
+        alert_active=True,
+        has_rows=_no,
         already_sent=already,
     )
     assert len(actions) == 1
     assert actions[0].send is True
-    assert actions[0].motivo == "enviado"
+    assert actions[0].reason == "enviado"
     assert actions[0].group_id == ISLA
     assert actions[0].group_id != TRIAL_GROUP_ID
     assert actions[0].message == alert_message("Isla de Maipo", YESTERDAY)
@@ -123,8 +123,8 @@ def test_workday_without_pagos_sends_once():
     again = plan(
         [_isla()],
         yesterday=YESTERDAY,
-        alerta_activa=True,
-        has_tarjas=_no,
+        alert_active=True,
+        has_rows=_no,
         already_sent=already,
     )
     assert again[0].send is False
@@ -137,13 +137,13 @@ def test_missing_group_does_not_call_http():
         raise AssertionError(to)
 
     actions = plan(
-        [_campo("2", "Isla de Maipo", None, _days())],
+        [_farm("2", "Isla de Maipo", None, _days())],
         yesterday=YESTERDAY,
-        alerta_activa=True,
-        has_tarjas=_no,
+        alert_active=True,
+        has_rows=_no,
         already_sent=_never_sent,
     )
-    assert actions[0].motivo == "sin_grupo"
+    assert actions[0].reason == "sin_grupo"
     assert actions[0].send is False
     for action in actions:
         if action.send:
@@ -154,8 +154,8 @@ def test_inactive_alert_does_not_send():
     actions = plan(
         [_isla(), _kontrolag()],
         yesterday=YESTERDAY,
-        alerta_activa=False,
-        has_tarjas=_no,
+        alert_active=False,
+        has_rows=_no,
         already_sent=_never_sent,
     )
     assert actions == []
@@ -179,8 +179,8 @@ def test_trial_targets_only_the_failure_group():
 
     result = dispatch_trial(TRIAL_GROUP_ID, date(2026, 12, 3), send)
     assert seen == [TRIAL_GROUP_ID]
-    assert result["enviado"] is True
-    assert result["motivo"] == "prueba"
+    assert result["sent"] is True
+    assert result["reason"] == "prueba"
     assert result["exit"] == 0
     assert "Prueba de Alerta tarjas registro" in result["body"]
     assert "03/12/2026" in result["body"]
@@ -218,8 +218,8 @@ def test_trial_http_error_is_not_a_send():
         date(2026, 12, 3),
         lambda to, body: (403, "refused"),
     )
-    assert result["enviado"] is False
-    assert result["motivo"] == "error"
+    assert result["sent"] is False
+    assert result["reason"] == "error"
     assert result["exit"] == 1
     assert result["to"] == TRIAL_GROUP_ID
 
@@ -238,8 +238,8 @@ def test_plan_uses_the_saved_template():
     actions = plan(
         [_isla()],
         yesterday=YESTERDAY,
-        alerta_activa=True,
-        has_tarjas=_no,
+        alert_active=True,
+        has_rows=_no,
         already_sent=_never_sent,
         template="Ayer {fecha} falta la tarja de {campo}.",
     )

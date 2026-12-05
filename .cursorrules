@@ -50,7 +50,7 @@ Detalle: `.cursor/rules/frontend-reportes.mdc`.
 
 ## Convenciones generales
 
-- **Código:** solo inglés (funciones, variables, archivos, comentarios, logs, docstrings, commits). No mezclar español en una frase en inglés.
+- **Código:** solo inglés (funciones, variables, clases, archivos, comentarios, logs, docstrings, commits). Prohibido un identificador en español: `motivo`/`enviado`/`grupo` son `reason`/`sent`/`group_id`. No mezclar español en una frase en inglés.
 - **Sigue en español:** textos de la pantalla, WhatsApp y errores HTTP que ve la persona; columnas y valores guardados en la base; documentación.
 - **Documentación y specs:** español
 - **Columnas DB:** exactamente como en AppSheet — NO renombrar

@@ -16,14 +16,14 @@ WEEKDAYS = (
     "domingo",
 )
 
-ALERTA_ID = "alerta-tarjas-registro"
+ALERT_ID = "alerta-tarjas-registro"
 
-MOTIVO_CON_REGISTRO = "con_registro"
-MOTIVO_ENVIADO = "enviado"
-MOTIVO_SIN_GRUPO = "sin_grupo"
-MOTIVO_DIA_APAGADO = "dia_apagado"
-MOTIVO_TRIAL = "prueba"
-MOTIVO_ERROR = "error"
+REASON_REGISTERED = "con_registro"
+REASON_SENT = "enviado"
+REASON_NO_GROUP = "sin_grupo"
+REASON_DAY_OFF = "dia_apagado"
+REASON_TRIAL = "prueba"
+REASON_ERROR = "error"
 
 # Production farm groups. The trial command must never message these.
 FARM_GROUP_IDS = frozenset(
@@ -38,20 +38,20 @@ TRIAL_GROUP_ID = "120363430827455202@g.us"
 
 
 @dataclass(frozen=True)
-class Campo:
-    id_campo: str
-    nombre: str
-    id_grupo_whapi: str | None
-    activo: bool
-    dias: dict
+class Farm:
+    farm_id: str
+    name: str
+    group_id: str | None
+    active: bool
+    days: dict
 
 
 @dataclass(frozen=True)
 class Action:
-    id_campo: str
-    nombre: str
+    farm_id: str
+    name: str
     send: bool
-    motivo: str | None
+    reason: str | None
     record: bool
     group_id: str | None
     message: str | None
@@ -65,35 +65,35 @@ def fold_name(value: str | None) -> str:
     return without.upper()
 
 
-def names_match(campo_nombre: str | None, pago_nombre: str | None) -> bool:
-    left = fold_name(campo_nombre)
-    right = fold_name(pago_nombre)
+def names_match(farm_name: str | None, payment_name: str | None) -> bool:
+    left = fold_name(farm_name)
+    right = fold_name(payment_name)
     return bool(left) and left == right
 
 
-def weekday_on(dias: dict, day: date) -> bool:
-    return bool(dias.get(WEEKDAYS[day.weekday()]))
+def weekday_on(days: dict, day: date) -> bool:
+    return bool(days.get(WEEKDAYS[day.weekday()]))
 
 
 def decide(
     *,
-    alerta_activa: bool,
+    alert_active: bool,
     weekday_on: bool,
-    has_tarjas: bool,
+    has_rows: bool,
     group_id: str | None,
     already_sent: bool,
 ) -> Action:
-    """Return value is filled by plan(). This only decides send/motivo/record."""
+    """Return value is filled by plan(). This only decides send, reason, and record."""
     blank = Action("", "", False, None, False, None, None)
-    if not alerta_activa or already_sent:
+    if not alert_active or already_sent:
         return blank
     if not weekday_on:
-        return Action("", "", False, MOTIVO_DIA_APAGADO, True, None, None)
-    if has_tarjas:
-        return Action("", "", False, MOTIVO_CON_REGISTRO, True, None, None)
+        return Action("", "", False, REASON_DAY_OFF, True, None, None)
+    if has_rows:
+        return Action("", "", False, REASON_REGISTERED, True, None, None)
     if not (group_id or "").strip():
-        return Action("", "", False, MOTIVO_SIN_GRUPO, True, None, None)
-    return Action("", "", True, MOTIVO_ENVIADO, True, None, None)
+        return Action("", "", False, REASON_NO_GROUP, True, None, None)
+    return Action("", "", True, REASON_SENT, True, None, None)
 
 
 DEFAULT_MESSAGE = (
@@ -126,21 +126,21 @@ _MONTH_ES = (
 )
 
 
-def format_fecha(day: date) -> str:
+def format_date(day: date) -> str:
     """Weekday and date in words, so the message says which day it was."""
     return (
         f"{_WEEKDAY_ES[day.weekday()]} {day.day} de {_MONTH_ES[day.month - 1]} de {day.year}"
     )
 
 
-def render_message(template: str | None, nombre: str, yesterday: date) -> str:
+def render_message(template: str | None, farm_name: str, yesterday: date) -> str:
     """{fecha} is yesterday as 'miércoles 2 de diciembre de 2026'. {campo} is the tarjas_campo name."""
     text = (template or "").strip() or DEFAULT_MESSAGE
-    return text.replace("{fecha}", format_fecha(yesterday)).replace("{campo}", nombre)
+    return text.replace("{fecha}", format_date(yesterday)).replace("{campo}", farm_name)
 
 
-def alert_message(nombre: str, yesterday: date) -> str:
-    return render_message(None, nombre, yesterday)
+def alert_message(farm_name: str, yesterday: date) -> str:
+    return render_message(None, farm_name, yesterday)
 
 
 def trial_message(today: date) -> str:
@@ -169,41 +169,41 @@ def trial_destination(group_id: str | None, blocked: set[str] | None = None) -> 
 
 
 def plan(
-    campos: list[Campo],
+    farms: list[Farm],
     *,
     yesterday: date,
-    alerta_activa: bool,
-    has_tarjas,
+    alert_active: bool,
+    has_rows,
     already_sent,
     template: str | None = None,
 ) -> list[Action]:
     """One action per active farm. An inactive alert yields nothing to send or record."""
-    if not alerta_activa:
+    if not alert_active:
         return []
     actions: list[Action] = []
-    for farm in campos:
-        if not farm.activo:
+    for farm in farms:
+        if not farm.active:
             continue
-        group = (farm.id_grupo_whapi or "").strip() or None
-        day_on = weekday_on(farm.dias, yesterday)
-        sent = bool(already_sent(farm.id_campo, yesterday))
+        group = (farm.group_id or "").strip() or None
+        day_on = weekday_on(farm.days, yesterday)
+        sent = bool(already_sent(farm.farm_id, yesterday))
         registered = False
         if day_on and not sent:
-            registered = bool(has_tarjas(farm.nombre, yesterday))
+            registered = bool(has_rows(farm.name, yesterday))
         outcome = decide(
-            alerta_activa=True,
+            alert_active=True,
             weekday_on=day_on,
-            has_tarjas=registered,
+            has_rows=registered,
             group_id=group,
             already_sent=sent,
         )
-        message = render_message(template, farm.nombre, yesterday) if outcome.send else None
+        message = render_message(template, farm.name, yesterday) if outcome.send else None
         actions.append(
             Action(
-                id_campo=farm.id_campo,
-                nombre=farm.nombre,
+                farm_id=farm.farm_id,
+                name=farm.name,
                 send=outcome.send,
-                motivo=outcome.motivo,
+                reason=outcome.reason,
                 record=outcome.record,
                 group_id=group,
                 message=message,
@@ -231,8 +231,8 @@ def dispatch_trial(group_id: str | None, today: date, send, body: str | None = N
             "body": body,
             "status": status,
             "response": response,
-            "enviado": False,
-            "motivo": MOTIVO_ERROR,
+            "sent": False,
+            "reason": REASON_ERROR,
             "exit": 1,
         }
     return {
@@ -240,7 +240,7 @@ def dispatch_trial(group_id: str | None, today: date, send, body: str | None = N
         "body": body,
         "status": status,
         "response": response,
-        "enviado": True,
-            "motivo": MOTIVO_TRIAL,
+        "sent": True,
+        "reason": REASON_TRIAL,
         "exit": 0,
     }

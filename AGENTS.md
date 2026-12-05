@@ -242,7 +242,7 @@ Convención de PKs: `TEXT NOT NULL PRIMARY KEY` (nunca SERIAL — AppSheet gener
 
 ## Convenciones de Código
 
-**Idioma del código:** solo inglés. Archivos, funciones, variables, comentarios, logs, docstrings y commits. No mezclar español dentro de una frase en inglés (`prueba refused`, `envío ya registrado`).
+**Idioma del código:** solo inglés. Archivos, funciones, variables, clases, comentarios, logs, docstrings y commits. Un nombre en español no entra al código: `motivo`, `enviado`, `grupo`, `alerta` se escriben `reason`, `sent`, `group_id`, `alert`. No mezclar español dentro de una frase en inglés.
 **Sigue en español:** lo que lee una persona (pantalla, WhatsApp, error HTTP de la página), los nombres de columnas y los valores ya guardados (`motivo = 'prueba'`), y esta documentación.
 **Documentación:** español (specs/, README, markdown)
 **Columnas DB:** español exacto del AppSheet original — NO renombrar. En Python el nombre es inglés y la SQL cita la columna: `message` se escribe en `"mensaje"`.

@@ -23,7 +23,7 @@ No es Costo Empresa. No usa 1,45 ni 1,50. Cualquier estado de la tarja cuenta: b
 
 ## Idioma
 
-El código de este paquete va solo en inglés: funciones, variables, comentarios y logs. No se mezcla una palabra en español en una frase en inglés.
+El código de este paquete va solo en inglés: funciones, clases, variables, comentarios y logs. `motivo`, `enviado` y `grupo` no son nombres de variable; en código son `reason`, `sent` y `group_id`. La SQL sigue citando la columna en español (`"motivo"`, `"enviado"`).
 
 Sigue en español el texto del WhatsApp, los nombres de columnas (`mensaje`, `grupo_prueba_id`) y este archivo. El comando viejo `prueba` sigue funcionando; el nombre en código es `trial`.
 

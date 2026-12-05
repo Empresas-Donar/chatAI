@@ -3,7 +3,7 @@
   const errorEl = document.getElementById('al-error');
   const statusEl = document.getElementById('al-status');
   const saveBtn = document.getElementById('al-save');
-  const pruebaBtn = document.getElementById('al-prueba');
+  const trialBtn = document.getElementById('al-prueba');
   const body = document.getElementById('al-body');
   const hist = document.getElementById('al-hist');
   const card = document.getElementById('al-card');
@@ -11,7 +11,7 @@
   const form = document.getElementById('al-switch');
   const activo = document.getElementById('al-activo');
   const activoText = document.getElementById('al-activo-text');
-  const mensajeForm = document.getElementById('al-mensaje');
+  const messageForm = document.getElementById('al-mensaje');
   const templateEl = document.getElementById('al-template');
   const previewEl = document.getElementById('al-preview');
   let latest = { ayer: '', campos: [] };
@@ -60,38 +60,38 @@
   function renderCampos(campos) {
     body.replaceChildren();
     count.textContent = campos.length + (campos.length === 1 ? ' campo' : ' campos');
-    campos.forEach(function (campo) {
+    campos.forEach(function (farm) {
       const tr = document.createElement('tr');
-      tr.dataset.id = campo.id_campo;
+      tr.dataset.id = farm.id_campo;
       const name = el('td');
-      name.appendChild(el('div', campo.nombre || campo.id_campo));
-      if (!campo.configurado) {
+      name.appendChild(el('div', farm.nombre || farm.id_campo));
+      if (!farm.configurado) {
         name.appendChild(el('div', 'Sin configuración: no se alerta'));
         name.lastChild.className = 'al-note';
       }
       tr.appendChild(name);
 
-      const activoCell = el('td');
-      activoCell.className = 'al-day-cell';
-      activoCell.appendChild(checkbox(campo.activo, 'activo'));
-      tr.appendChild(activoCell);
+      const activeCell = el('td');
+      activeCell.className = 'al-day-cell';
+      activeCell.appendChild(checkbox(farm.activo, 'activo'));
+      tr.appendChild(activeCell);
 
       DAYS.forEach(function (day) {
         const cell = el('td');
         cell.className = 'al-day-cell';
-        cell.appendChild(checkbox(campo[day], day));
+        cell.appendChild(checkbox(farm[day], day));
         tr.appendChild(cell);
       });
 
-      const grupo = el('td');
-      const grupoInput = textInput(campo.id_grupo_whapi, 'grupo', 'al-grupo');
-      grupoInput.placeholder = '1203…@g.us';
-      grupo.appendChild(grupoInput);
-      tr.appendChild(grupo);
+      const groupCell = el('td');
+      const groupInput = textInput(farm.id_grupo_whapi, 'grupo', 'al-grupo');
+      groupInput.placeholder = '1203…@g.us';
+      groupCell.appendChild(groupInput);
+      tr.appendChild(groupCell);
 
-      const nombre = el('td');
-      nombre.appendChild(textInput(campo.nombre_grupo, 'nombre-grupo', 'al-nombre'));
-      tr.appendChild(nombre);
+      const nameCell = el('td');
+      nameCell.appendChild(textInput(farm.nombre_grupo, 'nombre-grupo', 'al-nombre'));
+      tr.appendChild(nameCell);
       body.appendChild(tr);
     });
     card.hidden = false;
@@ -120,16 +120,16 @@
   }
 
   function sampleCampo() {
-    const named = (latest.campos || []).find(function (campo) { return campo.nombre; });
+    const named = (latest.campos || []).find(function (farm) { return farm.nombre; });
     return named ? named.nombre : 'Isla de Maipo';
   }
 
   function renderPreview() {
     const fecha = latest.ayer || 'viernes 4 de diciembre de 2026';
-    const campo = sampleCampo();
+    const farmName = sampleCampo();
     const text = (templateEl.value || '')
       .split('{fecha}').join('\u0000')
-      .split('{campo}').join(campo);
+      .split('{campo}').join(farmName);
     previewEl.replaceChildren();
     text.split('\u0000').forEach(function (part, index, parts) {
       previewEl.appendChild(document.createTextNode(part));
@@ -149,11 +149,11 @@
       ' mira el ' + data.ayer + '. Si ese día estaba marcado y no hay tarjas, se avisa al grupo del campo.';
     if (!data.alerta) {
       form.hidden = true;
-      mensajeForm.hidden = true;
+      messageForm.hidden = true;
       return;
     }
     form.hidden = false;
-    mensajeForm.hidden = false;
+    messageForm.hidden = false;
     setActivo(!!data.alerta.activo);
     templateEl.value = data.alerta.mensaje || '';
     renderPreview();
@@ -173,7 +173,7 @@
     renderCampos(data.campos || []);
     renderHistory(data.envios || []);
     saveBtn.disabled = false;
-    pruebaBtn.disabled = false;
+    trialBtn.disabled = false;
   }
 
   async function reloadHistory() {
@@ -202,7 +202,7 @@
 
   function setBusy(busy) {
     saveBtn.disabled = busy;
-    pruebaBtn.disabled = busy;
+    trialBtn.disabled = busy;
   }
 
   async function saveAll() {
@@ -267,7 +267,7 @@
     setActivo(activo.checked);
   });
 
-  pruebaBtn.addEventListener('click', async function () {
+  trialBtn.addEventListener('click', async function () {
     setBusy(true);
     showError('');
     statusEl.textContent = 'Enviando prueba…';

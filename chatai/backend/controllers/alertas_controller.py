@@ -318,9 +318,9 @@ def _trial_destination(group_id: str | None, blocked: set[str]) -> str:
     return target
 
 
-def _render(template: str | None, nombre: str, day) -> str:
+def _render(template: str | None, farm_name: str, day) -> str:
     text = (template or "").strip() or _DEFAULT_MESSAGE
-    return text.replace("{fecha}", _fmt_date(day)).replace("{campo}", nombre)
+    return text.replace("{fecha}", _fmt_date(day)).replace("{campo}", farm_name)
 
 
 def _redact(text: str, token: str) -> str:
@@ -333,7 +333,7 @@ def _redact(text: str, token: str) -> str:
     return cleaned
 
 
-def _insert_envio(cur, *, id_campo, fecha, enviado, motivo, grupo, message, now):
+def _insert_envio(cur, *, farm_id, reviewed_on, sent, reason, group_id, message, now):
     cur.execute(
         """
         INSERT INTO intranet.alerta_envio (
@@ -351,15 +351,15 @@ def _insert_envio(cur, *, id_campo, fecha, enviado, motivo, grupo, message, now)
         (
             str(uuid.uuid4()),
             ALERTA_ID,
-            id_campo,
-            fecha,
-            enviado,
-            motivo,
-            grupo,
+            farm_id,
+            reviewed_on,
+            sent,
+            reason,
+            group_id,
             message,
             now,
-            now if enviado else None,
-            now if enviado else None,
+            now if sent else None,
+            now if sent else None,
         ),
     )
 
@@ -560,11 +560,11 @@ def _send_trial(conn) -> dict:
             logger.error("whapi trial request failed")
             _insert_envio(
                 cur,
-                id_campo="prueba",
-                fecha=now.date(),
-                enviado=False,
-                motivo="error",
-                grupo=target,
+                farm_id="prueba",
+                reviewed_on=now.date(),
+                sent=False,
+                reason="error",
+                group_id=target,
                 message=body,
                 now=now,
             )
@@ -577,11 +577,11 @@ def _send_trial(conn) -> dict:
         if status < 200 or status >= 300:
             _insert_envio(
                 cur,
-                id_campo="prueba",
-                fecha=now.date(),
-                enviado=False,
-                motivo="error",
-                grupo=target,
+                farm_id="prueba",
+                reviewed_on=now.date(),
+                sent=False,
+                reason="error",
+                group_id=target,
                 message=body,
                 now=now,
             )
@@ -591,11 +591,11 @@ def _send_trial(conn) -> dict:
             }
         _insert_envio(
             cur,
-            id_campo="prueba",
-            fecha=now.date(),
-            enviado=True,
-            motivo="prueba",
-            grupo=target,
+            farm_id="prueba",
+            reviewed_on=now.date(),
+            sent=True,
+            reason="prueba",
+            group_id=target,
             message=body,
             now=now,
         )
