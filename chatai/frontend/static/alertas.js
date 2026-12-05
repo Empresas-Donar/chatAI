@@ -146,7 +146,7 @@
     latest.campos = data.campos || [];
     lead.textContent = 'Hoy ' + data.hoy + '. La revisión de las ' +
       ((data.alerta && data.alerta.hora) || '08:00') +
-      ' mira el ' + data.ayer + '. Si ese día estaba marcado y no hay tarjas, se avisa al grupo del campo.';
+      ' mira el ' + data.ayer + '. El domingo no se envía; el lunes avisa el sábado. Si el día estaba marcado y no hay tarjas, se avisa al grupo del campo.';
     if (!data.alerta) {
       form.hidden = true;
       messageForm.hidden = true;

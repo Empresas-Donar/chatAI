@@ -18,6 +18,8 @@ from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
+from alerta_tarjas.decision import review_dates
+from alerta_tarjas.decision import template_for
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
 from alerta_tarjas.state import connect
@@ -78,7 +80,10 @@ def _farms(rows: list[dict]) -> list[Farm]:
 
 def execute_run() -> int:
     now = _now()
-    yesterday = now.date() - timedelta(days=1)
+    days = review_dates(now.date())
+    if not days:
+        log.info("sunday sends nothing; monday covers saturday")
+        return 0
     conn = connect()
     try:
         ensure_schema(conn)
@@ -94,22 +99,23 @@ def execute_run() -> int:
         if not active:
             log.info("alert inactive")
             return 0
-        names = tarjas_names(conn, yesterday)
         failed = False
-        for alert in active:
-            alert_id = alert["id"]
-            actions = plan(
-                _farms(load_farms(conn, alert_id)),
-                yesterday=yesterday,
-                alert_active=True,
-                has_rows=lambda name, day, found=names: fold_name(name) in found,
-                already_sent=lambda farm_id, day, alert_id=alert_id: already_sent(
-                    conn, alert_id, farm_id, day
-                ),
-                template=alert.get("mensaje"),
-            )
-            if _record(conn, alert_id, actions, yesterday, now):
-                failed = True
+        for reviewed_on in days:
+            names = tarjas_names(conn, reviewed_on)
+            for alert in active:
+                alert_id = alert["id"]
+                actions = plan(
+                    _farms(load_farms(conn, alert_id)),
+                    yesterday=reviewed_on,
+                    alert_active=True,
+                    has_rows=lambda name, day, found=names: fold_name(name) in found,
+                    already_sent=lambda farm_id, day, alert_id=alert_id: already_sent(
+                        conn, alert_id, farm_id, day
+                    ),
+                    template=template_for(alert.get("mensaje"), reviewed_on, now.date()),
+                )
+                if _record(conn, alert_id, actions, reviewed_on, now):
+                    failed = True
         return 1 if failed else 0
     except Exception:
         conn.rollback()
@@ -118,21 +124,21 @@ def execute_run() -> int:
         conn.close()
 
 
-def _record(conn, alert_id: str, actions, yesterday, now) -> bool:
+def _record(conn, alert_id: str, actions, reviewed_on, now) -> bool:
     """Write one alert's actions. True when a WhatsApp send failed."""
     failed = False
     quiet = {"dia_apagado", "con_registro", "sin_grupo"}
     for action in actions:
         if not action.record:
-            log.info("farm %s already sent for %s", action.farm_id, yesterday.isoformat())
+            log.info("farm %s already sent for %s", action.farm_id, reviewed_on.isoformat())
             continue
-        lock_send(conn, alert_id, action.farm_id, yesterday)
-        if already_sent(conn, alert_id, action.farm_id, yesterday):
+        lock_send(conn, alert_id, action.farm_id, reviewed_on)
+        if already_sent(conn, alert_id, action.farm_id, reviewed_on):
             conn.commit()
-            log.info("farm %s already sent for %s", action.farm_id, yesterday.isoformat())
+            log.info("farm %s already sent for %s", action.farm_id, reviewed_on.isoformat())
             continue
         if action.reason in quiet and already_noted(
-            conn, alert_id, action.farm_id, yesterday, action.reason or ""
+            conn, alert_id, action.farm_id, reviewed_on, action.reason or ""
         ):
             conn.commit()
             continue
@@ -164,7 +170,7 @@ def _record(conn, alert_id: str, actions, yesterday, now) -> bool:
                 conn,
                 alert_id=alert_id,
                 farm_id=action.farm_id,
-                reviewed_on=yesterday,
+                reviewed_on=reviewed_on,
                 sent=sent,
                 reason=reason or REASON_ERROR,
                 group_id=group_id if action.send else action.group_id,
@@ -175,7 +181,7 @@ def _record(conn, alert_id: str, actions, yesterday, now) -> bool:
             conn.commit()
         except pg_errors.UniqueViolation:
             conn.rollback()
-            log.info("farm %s send already recorded for %s", action.farm_id, yesterday.isoformat())
+            log.info("farm %s send already recorded for %s", action.farm_id, reviewed_on.isoformat())
             continue
         log.info("%s farm %s reason=%s", alert_id, action.farm_id, reason)
     return failed

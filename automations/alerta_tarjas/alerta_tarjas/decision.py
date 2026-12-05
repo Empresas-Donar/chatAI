@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 WEEKDAYS = (
     "lunes",
@@ -73,6 +73,24 @@ def names_match(farm_name: str | None, payment_name: str | None) -> bool:
 
 def weekday_on(days: dict, day: date) -> bool:
     return bool(days.get(WEEKDAYS[day.weekday()]))
+
+
+def review_dates(today: date) -> list[date]:
+    """Days this run may message. Sunday sends nothing. Monday also covers Saturday."""
+    if today.weekday() == 6:
+        return []
+    yesterday = today - timedelta(days=1)
+    if today.weekday() == 0:
+        return [today - timedelta(days=2), yesterday]
+    return [yesterday]
+
+
+def template_for(template: str | None, reviewed_on: date, today: date) -> str | None:
+    """Keep the saved text. A day that is not yesterday must not say 'Ayer'."""
+    if reviewed_on == today - timedelta(days=1):
+        return template
+    source = (template or "").strip() or DEFAULT_MESSAGE
+    return source.replace("Ayer {fecha}", "{fecha}")
 
 
 def decide(

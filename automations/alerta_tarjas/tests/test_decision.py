@@ -15,6 +15,8 @@ from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import names_match
 from alerta_tarjas.decision import plan
+from alerta_tarjas.decision import review_dates
+from alerta_tarjas.decision import template_for
 from alerta_tarjas.decision import trial_destination
 from alerta_tarjas.decision import trial_message
 from alerta_tarjas.state import TARJAS_EXISTS_SQL
@@ -49,6 +51,22 @@ def _no(name, day):
 
 def _never_sent(farm_id, day):
     return False
+
+
+def test_sunday_sends_nothing_and_monday_covers_saturday():
+    sunday = date(2026, 12, 6)
+    monday = date(2026, 12, 7)
+    assert sunday.weekday() == 6
+    assert review_dates(sunday) == []
+    assert review_dates(monday) == [date(2026, 12, 5), date(2026, 12, 6)]
+    assert review_dates(date(2026, 12, 5)) == [date(2026, 12, 4)]
+    saturday = date(2026, 12, 5)
+    assert template_for(
+        "Ayer {fecha} no hay tarjas en {campo}.", saturday, monday
+    ) == "{fecha} no hay tarjas en {campo}."
+    assert template_for(
+        "Ayer {fecha} no hay tarjas en {campo}.", date(2026, 12, 6), monday
+    ) == "Ayer {fecha} no hay tarjas en {campo}."
 
 
 def test_kontrolag_saturday_does_not_send():
