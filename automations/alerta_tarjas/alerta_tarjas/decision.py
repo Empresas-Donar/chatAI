@@ -75,22 +75,33 @@ def weekday_on(days: dict, day: date) -> bool:
     return bool(days.get(WEEKDAYS[day.weekday()]))
 
 
-def review_dates(today: date) -> list[date]:
-    """Days this run may message. Sunday sends nothing. Monday also covers Saturday."""
-    if today.weekday() == 6:
+def pending_dates(days: dict, today: date) -> list[date]:
+    """Work days still due on a checked morning.
+
+    The run only speaks on a day the admin left on. If the morning after a
+    checked day is off, that check waits until the next checked morning.
+    """
+    if not weekday_on(days, today):
         return []
-    yesterday = today - timedelta(days=1)
-    if today.weekday() == 0:
-        return [today - timedelta(days=2), yesterday]
-    return [yesterday]
+    pending: list[date] = []
+    cursor = today - timedelta(days=1)
+    for _ in range(14):
+        alert_on = cursor + timedelta(days=1)
+        if alert_on < today and weekday_on(days, alert_on):
+            break
+        if weekday_on(days, cursor):
+            pending.append(cursor)
+        cursor -= timedelta(days=1)
+    pending.reverse()
+    return pending
 
 
 def template_for(template: str | None, reviewed_on: date, today: date) -> str | None:
-    """Keep the saved text. A day that is not yesterday must not say 'Ayer'."""
+    """Keep the saved text. A deferred day must not say 'Ayer'."""
     if reviewed_on == today - timedelta(days=1):
         return template
     source = (template or "").strip() or DEFAULT_MESSAGE
-    return source.replace("Ayer {fecha}", "{fecha}")
+    return source.replace("Ayer {fecha}", "El {fecha}")
 
 
 def decide(

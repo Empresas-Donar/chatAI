@@ -15,7 +15,7 @@ from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import names_match
 from alerta_tarjas.decision import plan
-from alerta_tarjas.decision import review_dates
+from alerta_tarjas.decision import pending_dates
 from alerta_tarjas.decision import template_for
 from alerta_tarjas.decision import trial_destination
 from alerta_tarjas.decision import trial_message
@@ -53,19 +53,26 @@ def _never_sent(farm_id, day):
     return False
 
 
-def test_sunday_sends_nothing_and_monday_covers_saturday():
+def test_unchecked_sunday_waits_until_monday_for_saturday():
+    """Admin left Sunday off and Saturday on, except KONTROLAG."""
     sunday = date(2026, 12, 6)
     monday = date(2026, 12, 7)
-    assert sunday.weekday() == 6
-    assert review_dates(sunday) == []
-    assert review_dates(monday) == [date(2026, 12, 5), date(2026, 12, 6)]
-    assert review_dates(date(2026, 12, 5)) == [date(2026, 12, 4)]
     saturday = date(2026, 12, 5)
+    friday = date(2026, 12, 4)
+    field = _days(domingo=True)
+    weekend_off = _days(sabado=True, domingo=True)
+    assert pending_dates(field, sunday) == []
+    assert pending_dates(weekend_off, sunday) == []
+    assert pending_dates(field, monday) == [saturday]
+    assert pending_dates(weekend_off, monday) == [friday]
+    assert pending_dates(field, saturday) == [friday]
+    assert pending_dates(weekend_off, saturday) == []
+    assert pending_dates(_days(), sunday) == [saturday]
     assert template_for(
         "Ayer {fecha} no hay tarjas en {campo}.", saturday, monday
-    ) == "{fecha} no hay tarjas en {campo}."
+    ) == "El {fecha} no hay tarjas en {campo}."
     assert template_for(
-        "Ayer {fecha} no hay tarjas en {campo}.", date(2026, 12, 6), monday
+        "Ayer {fecha} no hay tarjas en {campo}.", sunday, monday
     ) == "Ayer {fecha} no hay tarjas en {campo}."
 
 

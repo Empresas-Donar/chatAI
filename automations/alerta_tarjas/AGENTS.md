@@ -4,9 +4,9 @@ Este trabajo no es parte de ChatAI. Vive solo en `automations/alerta_tarjas/`.
 
 ## Qué hace
 
-Todos los días a las 08:00, hora de Chile, revisa cada campo activo. Si ese día era de trabajo y en `appsheet.tarjas_pagos` no hay ninguna tarja, manda un WhatsApp al grupo del campo.
+Todos los días a las 08:00, hora de Chile, revisa cada campo activo. Solo escribe si ese día está marcado en el administrador. Si un día marcado no tiene tarjas, el aviso sale al día siguiente. Si ese día está apagado, espera al próximo día marcado.
 
-El domingo no se envía nada. El lunes revisa el sábado y el domingo, y ahí sale el aviso del sábado. KONTROLAG no trabaja sábado ni domingo, así que el lunes tampoco le escribe por esos días.
+Con el domingo apagado y el sábado marcado, el domingo no escribe y el lunes pregunta por el sábado. Si el sábado también está apagado, como KONTROLAG, el lunes no pregunta por el sábado.
 
 No es Costo Empresa. No usa 1,45 ni 1,50. Cualquier estado de la tarja cuenta: basta una fila.
 

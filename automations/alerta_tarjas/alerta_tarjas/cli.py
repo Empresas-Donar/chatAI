@@ -18,7 +18,7 @@ from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
-from alerta_tarjas.decision import review_dates
+from alerta_tarjas.decision import pending_dates
 from alerta_tarjas.decision import template_for
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
@@ -80,10 +80,6 @@ def _farms(rows: list[dict]) -> list[Farm]:
 
 def execute_run() -> int:
     now = _now()
-    days = review_dates(now.date())
-    if not days:
-        log.info("sunday sends nothing; monday covers saturday")
-        return 0
     conn = connect()
     try:
         ensure_schema(conn)
@@ -100,19 +96,28 @@ def execute_run() -> int:
             log.info("alert inactive")
             return 0
         failed = False
-        for reviewed_on in days:
-            names = tarjas_names(conn, reviewed_on)
-            for alert in active:
-                alert_id = alert["id"]
+        today = now.date()
+        for alert in active:
+            alert_id = alert["id"]
+            farms = _farms(load_farms(conn, alert_id))
+            by_day: dict = {}
+            for farm in farms:
+                for reviewed_on in pending_dates(farm.days, today):
+                    by_day.setdefault(reviewed_on, []).append(farm)
+            if not by_day:
+                log.info("%s has no checked send day today", alert_id)
+                continue
+            for reviewed_on in sorted(by_day):
+                names = tarjas_names(conn, reviewed_on)
                 actions = plan(
-                    _farms(load_farms(conn, alert_id)),
+                    by_day[reviewed_on],
                     yesterday=reviewed_on,
                     alert_active=True,
                     has_rows=lambda name, day, found=names: fold_name(name) in found,
                     already_sent=lambda farm_id, day, alert_id=alert_id: already_sent(
                         conn, alert_id, farm_id, day
                     ),
-                    template=template_for(alert.get("mensaje"), reviewed_on, now.date()),
+                    template=template_for(alert.get("mensaje"), reviewed_on, today),
                 )
                 if _record(conn, alert_id, actions, reviewed_on, now):
                     failed = True
