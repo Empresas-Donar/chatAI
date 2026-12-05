@@ -5,16 +5,14 @@
 
 {% block body %}
 <div class="container">
-  <div class="page-header al-head">
+  <div class="page-header">
     <div>
       <h1>Alertas tarjas</h1>
       <p id="al-lead">Si ayer era día de trabajo del campo y no hay tarjas registradas, a las 08:00 se envía un WhatsApp al grupo de ese campo.</p>
     </div>
-    <button type="button" class="btn btn-primary" id="al-prueba" disabled>Enviar prueba</button>
   </div>
 
   <p class="err-text" id="al-error" hidden></p>
-  <p id="al-status" class="al-status">Cargando…</p>
 
   <form id="al-switch" class="al-switch" onsubmit="return false" hidden>
     <h2>Alerta tarjas registro</h2>
@@ -28,18 +26,13 @@
   <form id="al-mensaje" class="table-card al-mensaje" onsubmit="return false" hidden>
     <div class="table-header">
       <span>Mensaje</span>
-      <span class="al-tokens">{fecha} es el día · {campo} es el nombre del campo</span>
+      <span class="al-tokens">{fecha} es el día, por ejemplo viernes 4 de diciembre · {campo} es el nombre del campo</span>
     </div>
     <div class="al-mensaje-body">
       <label class="al-sr" for="al-template">Mensaje</label>
       <textarea id="al-template" class="al-template" rows="3" maxlength="500"></textarea>
-      <div class="al-mensaje-foot">
-        <div class="al-preview-wrap">
-          <p class="al-preview-label">Así llega al grupo</p>
-          <p class="al-preview" id="al-preview"></p>
-        </div>
-        <button type="button" class="btn btn-secondary" id="al-save-mensaje">Guardar mensaje</button>
-      </div>
+      <p class="al-preview-label">Así llega al grupo</p>
+      <p class="al-preview" id="al-preview"></p>
     </div>
   </form>
 
@@ -62,11 +55,16 @@
           <th class="al-day">Do</th>
           <th>Grupo</th>
           <th>Nombre del grupo</th>
-          <th></th>
         </tr>
       </thead>
       <tbody id="al-body"></tbody>
     </table>
+  </div>
+
+  <div class="al-actions" id="al-actions">
+    <button type="button" class="btn btn-primary" id="al-save" disabled>Guardar</button>
+    <button type="button" class="btn btn-secondary" id="al-prueba" disabled>Enviar prueba</button>
+    <p id="al-status" class="al-status">Cargando…</p>
   </div>
 
   <div class="table-card" id="al-hist-card" hidden>
@@ -88,14 +86,14 @@
   </div>
 </div>
 <style>
-.al-head {
+.al-actions {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
 }
-.al-head .btn { flex-shrink: 0; margin-top: 4px; }
-.al-status { color: var(--text-muted); margin: 0 0 12px; }
+.al-actions .btn-secondary { border: 1px solid var(--border); }
+.al-status { color: var(--text-muted); margin: 0; }
 .al-switch {
   display: flex;
   align-items: center;
@@ -164,12 +162,15 @@
   clip: rect(0 0 0 0);
 }
 .al-mensaje { margin-bottom: 16px; }
+.al-mensaje .table-header { flex-wrap: wrap; gap: 4px 12px; }
 .al-mensaje .table-header .al-tokens {
   font-size: 12px;
   font-weight: 500;
   color: var(--text-muted);
   letter-spacing: 0;
   text-transform: none;
+  white-space: normal;
+  text-align: right;
 }
 .al-mensaje-body { padding: 14px 16px 16px; }
 .al-template {
@@ -192,16 +193,8 @@
   border-color: var(--terra);
   box-shadow: 0 0 0 3px rgba(196, 80, 58, 0.12);
 }
-.al-mensaje-foot {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 14px;
-}
-.al-preview-wrap { flex: 1; min-width: 0; }
 .al-preview-label {
-  margin: 0 0 6px;
+  margin: 14px 0 6px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: .4px;
@@ -217,9 +210,9 @@
   font-size: 14px;
   line-height: 1.45;
 }
-.al-mensaje-foot .btn { flex-shrink: 0; }
+.al-preview strong { font-weight: 700; }
 @media (max-width: 720px) {
-  .al-mensaje-foot { flex-direction: column; align-items: stretch; }
+  .al-actions { flex-wrap: wrap; }
 }
 </style>
 <script src="/static/alertas.js?v={{ static_v }}"></script>

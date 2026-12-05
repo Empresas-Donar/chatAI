@@ -176,11 +176,39 @@ def _now() -> datetime:
     return datetime.now(SANTIAGO)
 
 
+_WEEKDAY_ES = (
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+    "domingo",
+)
+_MONTH_ES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
 def _fmt_date(value) -> str:
     if value is None:
         return ""
     if hasattr(value, "strftime"):
-        return value.strftime("%d/%m/%Y")
+        return (
+            f"{_WEEKDAY_ES[value.weekday()]} {value.day} de "
+            f"{_MONTH_ES[value.month - 1]} de {value.year}"
+        )
     return str(value)
 
 
@@ -292,7 +320,7 @@ def _prueba_destination(group_id: str | None, blocked: set[str]) -> str:
 
 def _render(template: str | None, nombre: str, day) -> str:
     text = (template or "").strip() or _DEFAULT_MESSAGE
-    return text.replace("{fecha}", day.strftime("%d/%m/%Y")).replace("{campo}", nombre)
+    return text.replace("{fecha}", _fmt_date(day)).replace("{campo}", nombre)
 
 
 def _redact(text: str, token: str) -> str:

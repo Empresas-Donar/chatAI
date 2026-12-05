@@ -53,6 +53,7 @@ guardado. No se inventa una persona.
 - El cruce de tarjas es `fecha::date` y `upper(btrim(unaccent(nombre_campo)))`
   contra el nombre del campo. Cualquier estado cuenta. No hay factor 1,45
   ni 1,50.
+- `{fecha}` sale con el día en texto: `miércoles 2 de diciembre de 2026`.
 - La prueba manda el template guardado, ya con la fecha y el campo.
   No llama a Whapi si el destino es un grupo de campo (los cuatro de la
   semilla o cualquiera guardado en `intranet.campos`).

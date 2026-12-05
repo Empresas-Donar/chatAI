@@ -19,12 +19,12 @@ from controllers.alertas_controller import _render
 
 def test_render_fills_fecha_and_campo():
     text = _render("Ayer {fecha} no hay tarjas en {campo}.", "Talagante", date(2026, 12, 3))
-    assert text == "Ayer 03/12/2026 no hay tarjas en Talagante."
+    assert text == "Ayer jueves 3 de diciembre de 2026 no hay tarjas en Talagante."
 
 
 def test_render_uses_the_default_when_blank():
     text = _render("  ", "Zuñiga", date(2026, 12, 2))
-    assert "02/12/2026" in text
+    assert "2 de diciembre de 2026" in text
     assert "Zuñiga" in text
 
 

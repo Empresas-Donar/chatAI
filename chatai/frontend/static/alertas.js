@@ -2,6 +2,7 @@
   const DAYS = ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo'];
   const errorEl = document.getElementById('al-error');
   const statusEl = document.getElementById('al-status');
+  const saveBtn = document.getElementById('al-save');
   const pruebaBtn = document.getElementById('al-prueba');
   const body = document.getElementById('al-body');
   const hist = document.getElementById('al-hist');
@@ -13,7 +14,6 @@
   const mensajeForm = document.getElementById('al-mensaje');
   const templateEl = document.getElementById('al-template');
   const previewEl = document.getElementById('al-preview');
-  const saveMensaje = document.getElementById('al-save-mensaje');
   let latest = { ayer: '', campos: [] };
   const count = document.getElementById('al-count');
   const lead = document.getElementById('al-lead');
@@ -92,14 +92,6 @@
       const nombre = el('td');
       nombre.appendChild(textInput(campo.nombre_grupo, 'nombre-grupo', 'al-nombre'));
       tr.appendChild(nombre);
-
-      const actions = el('td');
-      const save = el('button', 'Guardar');
-      save.type = 'button';
-      save.className = 'btn btn-secondary btn-sm';
-      save.addEventListener('click', function () { saveCampo(tr, save); });
-      actions.appendChild(save);
-      tr.appendChild(actions);
       body.appendChild(tr);
     });
     card.hidden = false;
@@ -132,15 +124,21 @@
     return named ? named.nombre : 'Isla de Maipo';
   }
 
-  function fillTemplate(template) {
-    return (template || '')
-      .split('{fecha}').join(latest.ayer || 'DD/MM/YYYY')
-      .split('{campo}').join(sampleCampo());
-  }
-
   function renderPreview() {
-    const text = fillTemplate(templateEl.value);
-    previewEl.textContent = text;
+    const fecha = latest.ayer || 'viernes 4 de diciembre de 2026';
+    const campo = sampleCampo();
+    const text = (templateEl.value || '')
+      .split('{fecha}').join('\u0000')
+      .split('{campo}').join(campo);
+    previewEl.replaceChildren();
+    text.split('\u0000').forEach(function (part, index, parts) {
+      previewEl.appendChild(document.createTextNode(part));
+      if (index < parts.length - 1) {
+        const day = document.createElement('strong');
+        day.textContent = fecha;
+        previewEl.appendChild(day);
+      }
+    });
   }
 
   function applyHeader(data) {
@@ -174,6 +172,7 @@
     applyHeader(data);
     renderCampos(data.campos || []);
     renderHistory(data.envios || []);
+    saveBtn.disabled = false;
     pruebaBtn.disabled = false;
   }
 
@@ -182,7 +181,6 @@
     if (!res.ok) return;
     const data = await res.json();
     renderHistory(data.envios || []);
-    if (data.alerta) setActivo(!!data.alerta.activo);
   }
 
   function value(tr, field) {
@@ -192,53 +190,72 @@
     return node.value;
   }
 
-  async function saveCampo(tr, button) {
-    const id = tr.dataset.id;
-    button.disabled = true;
-    showError('');
+  function campoPayload(tr) {
     const payload = {
       activo: value(tr, 'activo'),
       id_grupo_whapi: value(tr, 'grupo'),
       nombre_grupo: value(tr, 'nombre-grupo'),
     };
     DAYS.forEach(function (day) { payload[day] = value(tr, day); });
-    const res = await fetch('/api/utilidades/alertas/campos/' + encodeURIComponent(id), {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    button.disabled = false;
-    if (!res.ok) {
-      showError(await readError(res));
-      return;
-    }
-    const saved = await res.json();
-    const note = tr.querySelector('.al-note');
-    if (note) note.remove();
-    tr.querySelector('[data-field="grupo"]').value = saved.id_grupo_whapi || '';
-    tr.querySelector('[data-field="nombre-grupo"]').value = saved.nombre_grupo || '';
-    statusEl.textContent = 'Campo ' + (saved.nombre || id) + ' guardado.';
+    return payload;
   }
 
-  templateEl.addEventListener('input', renderPreview);
+  function setBusy(busy) {
+    saveBtn.disabled = busy;
+    pruebaBtn.disabled = busy;
+  }
 
-  saveMensaje.addEventListener('click', async function () {
-    saveMensaje.disabled = true;
+  async function saveAll() {
+    setBusy(true);
     showError('');
-    const res = await fetch('/api/utilidades/alertas', {
+    statusEl.textContent = 'Guardando…';
+    const alertRes = await fetch('/api/utilidades/alertas', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ activo: activo.checked, mensaje: templateEl.value }),
     });
-    saveMensaje.disabled = false;
-    if (!res.ok) {
-      showError(await readError(res));
+    if (!alertRes.ok) {
+      statusEl.textContent = '';
+      showError(await readError(alertRes));
+      setBusy(false);
       return;
     }
-    const saved = await res.json();
-    templateEl.value = saved.mensaje || '';
+    const savedAlert = await alertRes.json();
+    templateEl.value = savedAlert.mensaje || '';
+    setActivo(!!savedAlert.activo);
     renderPreview();
-    statusEl.textContent = 'Mensaje guardado.';
+
+    const rows = Array.from(body.querySelectorAll('tr'));
+    for (let i = 0; i < rows.length; i += 1) {
+      const tr = rows[i];
+      const res = await fetch('/api/utilidades/alertas/campos/' + encodeURIComponent(tr.dataset.id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(campoPayload(tr)),
+      });
+      if (!res.ok) {
+        statusEl.textContent = '';
+        showError(await readError(res));
+        setBusy(false);
+        return;
+      }
+      const saved = await res.json();
+      const note = tr.querySelector('.al-note');
+      if (note) note.remove();
+      tr.querySelector('[data-field="grupo"]').value = saved.id_grupo_whapi || '';
+      tr.querySelector('[data-field="nombre-grupo"]').value = saved.nombre_grupo || '';
+    }
+    statusEl.textContent = 'Guardado.';
+    setBusy(false);
+  }
+
+  templateEl.addEventListener('input', renderPreview);
+  saveBtn.addEventListener('click', function () {
+    saveAll().catch(function () {
+      statusEl.textContent = '';
+      showError('No se pudo guardar.');
+      setBusy(false);
+    });
   });
 
   function setActivo(on) {
@@ -246,26 +263,16 @@
     activoText.textContent = on ? 'Activada' : 'Apagada';
   }
 
-  activo.addEventListener('change', async function () {
+  activo.addEventListener('change', function () {
     setActivo(activo.checked);
-    showError('');
-    const res = await fetch('/api/utilidades/alertas', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ activo: activo.checked }),
-    });
-    if (!res.ok) {
-      showError(await readError(res));
-      setActivo(!activo.checked);
-    }
   });
 
   pruebaBtn.addEventListener('click', async function () {
-    pruebaBtn.disabled = true;
+    setBusy(true);
     showError('');
     statusEl.textContent = 'Enviando prueba…';
     const res = await fetch('/api/utilidades/alertas/prueba', { method: 'POST' });
-    pruebaBtn.disabled = false;
+    setBusy(false);
     if (!res.ok) {
       statusEl.textContent = '';
       showError(await readError(res));

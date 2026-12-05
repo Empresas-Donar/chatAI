@@ -243,7 +243,7 @@ def test_plan_uses_the_saved_template():
         already_sent=_never_sent,
         template="Ayer {fecha} falta la tarja de {campo}.",
     )
-    assert actions[0].message == "Ayer 02/12/2026 falta la tarja de Isla de Maipo."
+    assert actions[0].message == "Ayer miércoles 2 de diciembre de 2026 falta la tarja de Isla de Maipo."
 
 
 def test_render_message_falls_back_when_the_template_is_blank():
@@ -252,7 +252,7 @@ def test_render_message_falls_back_when_the_template_is_blank():
 
 def test_alert_message_uses_the_stored_name():
     assert alert_message("Isla de Maipo", YESTERDAY) == (
-        "Alerta tarjas registro. Ayer 02/12/2026 "
+        "Alerta tarjas registro. Ayer miércoles 2 de diciembre de 2026 "
         "no hay tarjas registradas en Isla de Maipo. Por favor registrar la tarja."
     )
 

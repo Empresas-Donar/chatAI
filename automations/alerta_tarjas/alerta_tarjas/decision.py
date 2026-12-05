@@ -101,11 +101,42 @@ DEFAULT_MESSAGE = (
     "Por favor registrar la tarja."
 )
 
+_WEEKDAY_ES = (
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+    "domingo",
+)
+_MONTH_ES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
+def format_fecha(day: date) -> str:
+    """Weekday and date in words, so the message says which day it was."""
+    return (
+        f"{_WEEKDAY_ES[day.weekday()]} {day.day} de {_MONTH_ES[day.month - 1]} de {day.year}"
+    )
+
 
 def render_message(template: str | None, nombre: str, yesterday: date) -> str:
-    """{fecha} is yesterday as DD/MM/YYYY. {campo} is the tarjas_campo name."""
+    """{fecha} is yesterday as 'miércoles 2 de diciembre de 2026'. {campo} is the tarjas_campo name."""
     text = (template or "").strip() or DEFAULT_MESSAGE
-    return text.replace("{fecha}", yesterday.strftime("%d/%m/%Y")).replace("{campo}", nombre)
+    return text.replace("{fecha}", format_fecha(yesterday)).replace("{campo}", nombre)
 
 
 def alert_message(nombre: str, yesterday: date) -> str:
