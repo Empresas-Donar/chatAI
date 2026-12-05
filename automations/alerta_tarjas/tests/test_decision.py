@@ -7,16 +7,16 @@ import httpx
 import pytest
 
 from alerta_tarjas.decision import FARM_GROUP_IDS
-from alerta_tarjas.decision import PRUEBA_GROUP_ID
+from alerta_tarjas.decision import TRIAL_GROUP_ID
 from alerta_tarjas.decision import WEEKDAYS
 from alerta_tarjas.decision import Campo
 from alerta_tarjas.decision import alert_message
 from alerta_tarjas.decision import render_message
-from alerta_tarjas.decision import dispatch_prueba
+from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import names_match
 from alerta_tarjas.decision import plan
-from alerta_tarjas.decision import prueba_destination
-from alerta_tarjas.decision import prueba_message
+from alerta_tarjas.decision import trial_destination
+from alerta_tarjas.decision import trial_message
 from alerta_tarjas.state import TARJAS_EXISTS_SQL
 from alerta_tarjas.whapi import WhapiConfigError
 from alerta_tarjas.whapi import post_text
@@ -112,7 +112,7 @@ def test_workday_without_pagos_sends_once():
     assert actions[0].send is True
     assert actions[0].motivo == "enviado"
     assert actions[0].group_id == ISLA
-    assert actions[0].group_id != PRUEBA_GROUP_ID
+    assert actions[0].group_id != TRIAL_GROUP_ID
     assert actions[0].message == alert_message("Isla de Maipo", YESTERDAY)
     for action in actions:
         if action.send:
@@ -161,15 +161,15 @@ def test_inactive_alert_does_not_send():
     assert actions == []
 
 
-def test_prueba_targets_only_the_failure_group():
+def test_trial_targets_only_the_failure_group():
     def explode(to, body):
         raise AssertionError(to)
 
     for farm in FARM_GROUP_IDS:
         with pytest.raises(ValueError):
-            prueba_destination(farm)
+            trial_destination(farm)
         with pytest.raises(ValueError):
-            dispatch_prueba(farm, date(2026, 12, 3), explode)
+            dispatch_trial(farm, date(2026, 12, 3), explode)
 
     seen = []
 
@@ -177,8 +177,8 @@ def test_prueba_targets_only_the_failure_group():
         seen.append(to)
         return 200, '{"sent": true}'
 
-    result = dispatch_prueba(PRUEBA_GROUP_ID, date(2026, 12, 3), send)
-    assert seen == [PRUEBA_GROUP_ID]
+    result = dispatch_trial(TRIAL_GROUP_ID, date(2026, 12, 3), send)
+    assert seen == [TRIAL_GROUP_ID]
     assert result["enviado"] is True
     assert result["motivo"] == "prueba"
     assert result["exit"] == 0
@@ -186,7 +186,7 @@ def test_prueba_targets_only_the_failure_group():
     assert "03/12/2026" in result["body"]
 
 
-def test_prueba_uses_the_saved_text_and_blocks_a_new_farm_group():
+def test_trial_uses_the_saved_text_and_blocks_a_new_farm_group():
     fresh = "120363000000000099@g.us"
     seen = []
 
@@ -195,7 +195,7 @@ def test_prueba_uses_the_saved_text_and_blocks_a_new_farm_group():
         return 200, "{}"
 
     rendered = "Ayer 02/12/2026 no hay tarjas registradas en Talagante."
-    result = dispatch_prueba(
+    result = dispatch_trial(
         fresh,
         date(2026, 12, 3),
         send,
@@ -206,22 +206,22 @@ def test_prueba_uses_the_saved_text_and_blocks_a_new_farm_group():
     assert result["body"] == rendered
     assert seen == [(fresh, rendered)]
     with pytest.raises(ValueError):
-        prueba_destination(fresh, blocked={fresh})
+        trial_destination(fresh, blocked={fresh})
     for farm in FARM_GROUP_IDS:
         assert farm not in result["body"]
         assert farm != result["to"]
 
 
-def test_prueba_http_error_is_not_a_send():
-    result = dispatch_prueba(
-        PRUEBA_GROUP_ID,
+def test_trial_http_error_is_not_a_send():
+    result = dispatch_trial(
+        TRIAL_GROUP_ID,
         date(2026, 12, 3),
         lambda to, body: (403, "refused"),
     )
     assert result["enviado"] is False
     assert result["motivo"] == "error"
     assert result["exit"] == 1
-    assert result["to"] == PRUEBA_GROUP_ID
+    assert result["to"] == TRIAL_GROUP_ID
 
 
 def test_name_match_ignores_case_and_accents():
@@ -257,8 +257,8 @@ def test_alert_message_uses_the_stored_name():
     )
 
 
-def test_prueba_message_names_the_alert_and_the_chile_date():
-    text = prueba_message(date(2026, 12, 3))
+def test_trial_message_names_the_alert_and_the_chile_date():
+    text = trial_message(date(2026, 12, 3))
     assert text.startswith("Prueba de Alerta tarjas registro. Fecha Chile ")
     assert "03/12/2026" in text
 
@@ -286,12 +286,12 @@ def test_package_does_not_import_the_app_or_passwords():
         assert "contrasena" not in text
 
 
-def test_web_prueba_uses_the_saved_template_and_refuses_farms():
+def test_web_trial_uses_the_saved_template_and_refuses_farms():
     repo = Path(__file__).resolve().parents[3]
     web = (repo / "chatai/backend/controllers/alertas_controller.py").read_text(encoding="utf-8")
     assert "def _render(" in web
     assert '"{mensaje}"' in web or '"mensaje"' in web
-    assert PRUEBA_GROUP_ID in web
+    assert TRIAL_GROUP_ID in web
     for farm in FARM_GROUP_IDS:
         assert farm in web
     assert "ux_intranet_alerta_envio_un_envio" in (
@@ -308,14 +308,14 @@ def test_missing_token_does_not_post(monkeypatch):
 
     with pytest.raises(WhapiConfigError):
         post_text(
-            PRUEBA_GROUP_ID,
+            TRIAL_GROUP_ID,
             "Prueba de Alerta tarjas registro. Fecha Chile 03/12/2026.",
             allow_farms=False,
             client=httpx.Client(transport=httpx.MockTransport(handler)),
         )
 
 
-def test_prueba_post_refuses_farm_groups_without_http(monkeypatch):
+def test_trial_post_refuses_farm_groups_without_http(monkeypatch):
     monkeypatch.setenv("WHAPI_URL", "https://gate.whapi.cloud")
     monkeypatch.setenv("WHAPI_TOKEN", "test-token-not-real")
 
@@ -330,7 +330,7 @@ def test_prueba_post_refuses_farm_groups_without_http(monkeypatch):
             post_text(farm, "hola", allow_farms=False, client=client)
 
 
-def test_post_text_sends_the_prueba_payload(monkeypatch):
+def test_post_text_sends_the_trial_payload(monkeypatch):
     monkeypatch.setenv("WHAPI_URL", "https://gate.whapi.cloud")
     monkeypatch.setenv("WHAPI_TOKEN", "test-token-not-real")
     seen = {}
@@ -342,15 +342,15 @@ def test_post_text_sends_the_prueba_payload(monkeypatch):
         return httpx.Response(200, json={"sent": True, "message": {"id": "abc"}})
 
     status, body = post_text(
-        PRUEBA_GROUP_ID,
-        prueba_message(date(2026, 12, 3)),
+        TRIAL_GROUP_ID,
+        trial_message(date(2026, 12, 3)),
         allow_farms=False,
         client=httpx.Client(transport=httpx.MockTransport(handler)),
     )
     assert status == 200
     assert seen["url"] == "https://gate.whapi.cloud/messages/text"
     assert seen["auth"] == "Bearer test-token-not-real"
-    assert PRUEBA_GROUP_ID in seen["body"]
+    assert TRIAL_GROUP_ID in seen["body"]
     assert "Prueba de Alerta tarjas registro" in seen["body"]
     for farm in FARM_GROUP_IDS:
         assert farm not in seen["body"]

@@ -150,7 +150,7 @@ def load_campos(conn, alerta_id: str = ALERTA_ID) -> list[dict]:
 
 
 def load_group_ids(conn) -> set[str]:
-    """Every campo group, including inactive ones. The prueba must not use them."""
+    """Every farm group, including inactive ones. The trial send must not use them."""
     with conn.cursor() as cur:
         cur.execute(
             """
@@ -237,7 +237,7 @@ def insert_envio(
     enviado: bool,
     motivo: str,
     id_grupo_whapi: str | None,
-    mensaje: str | None,
+    message: str | None,
     revisado_en: datetime,
     enviado_en: datetime | None,
 ) -> str:
@@ -265,7 +265,7 @@ def insert_envio(
                 enviado,
                 motivo,
                 id_grupo_whapi,
-                mensaje,
+                message,
                 revisado_en,
                 enviado_en,
                 enviado_en,

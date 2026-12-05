@@ -83,12 +83,12 @@ guardado. No se inventa una persona.
 - `GET /api/utilidades/alertas` — campos, días, grupo y últimas revisiones
 - `PATCH /api/utilidades/alertas` — prende o apaga la alerta
 - `PATCH /api/utilidades/alertas/campos/{id_campo}` — guarda un campo, sin tocar los demás
-- `POST /api/utilidades/alertas/prueba` — un WhatsApp al grupo de prueba
+- `POST /api/utilidades/alertas/trial` — un WhatsApp al grupo de prueba
 
 Comandos, desde `automations/alerta_tarjas/`:
 
 - `python -m alerta_tarjas run` — cron de las 08:00
-- `python -m alerta_tarjas prueba` — un mensaje al grupo de prueba
+- `python -m alerta_tarjas trial` — un mensaje al grupo de prueba (`prueba` sigue aceptado)
 
 ## Tests
 

@@ -7,8 +7,8 @@ Routes:
   GET   /utilidades/alertas                         → page
   GET   /api/utilidades/alertas                     → campos, weekdays, history
   PATCH /api/utilidades/alertas                     → turn the alert on or off
-  PATCH /api/utilidades/alertas/campos/{id_campo}   → one campo, not the others
-  POST  /api/utilidades/alertas/prueba              → one Whapi message to the test group
+  PATCH /api/utilidades/alertas/campos/{id_campo}   → one farm row, not the others
+  POST  /api/utilidades/alertas/trial               → one Whapi message to the trial group
 
 The name comes from appsheet.tarjas_campo. intranet.campos stores the
 weekday flags and the Whapi group. This is not Costo Empresa.
@@ -50,7 +50,7 @@ WEEKDAYS = (
     "domingo",
 )
 
-# The prueba button refuses these. The cron is the only path that messages them.
+# The trial button refuses these. The cron is the only path that messages them.
 _FARM_GROUP_IDS = frozenset(
     {
         "120363191644275295@g.us",
@@ -59,7 +59,7 @@ _FARM_GROUP_IDS = frozenset(
         "120363319703806647@g.us",
     }
 )
-_PRUEBA_GROUP_ID = "120363430827455202@g.us"
+_TRIAL_GROUP_ID = "120363430827455202@g.us"
 _DEFAULT_MESSAGE = (
     "Alerta tarjas registro. Ayer {fecha} no hay tarjas registradas en {campo}. "
     "Por favor registrar la tarja."
@@ -273,7 +273,7 @@ def _group_id(value: str | None) -> str | None:
     return text
 
 
-def _mensaje(value: str | None) -> str:
+def _template_text(value: str | None) -> str:
     text = (value or "").replace("\r\n", "\n").strip()
     if not text:
         raise HTTPException(status_code=422, detail="El mensaje no puede quedar vacío")
@@ -307,7 +307,7 @@ def _require_token() -> tuple[str, str]:
     return url, token
 
 
-def _prueba_destination(group_id: str | None, blocked: set[str]) -> str:
+def _trial_destination(group_id: str | None, blocked: set[str]) -> str:
     target = (group_id or "").strip()
     banned = set(_FARM_GROUP_IDS) | {item.strip() for item in blocked if item and item.strip()}
     if not target or target in banned:
@@ -333,7 +333,7 @@ def _redact(text: str, token: str) -> str:
     return cleaned
 
 
-def _insert_envio(cur, *, id_campo, fecha, enviado, motivo, grupo, mensaje, now):
+def _insert_envio(cur, *, id_campo, fecha, enviado, motivo, grupo, message, now):
     cur.execute(
         """
         INSERT INTO intranet.alerta_envio (
@@ -356,7 +356,7 @@ def _insert_envio(cur, *, id_campo, fecha, enviado, motivo, grupo, mensaje, now)
             enviado,
             motivo,
             grupo,
-            mensaje,
+            message,
             now,
             now if enviado else None,
             now if enviado else None,
@@ -442,7 +442,7 @@ async def list_alertas(_admin=Depends(require_admin)):
 
 @router.patch("/api/utilidades/alertas")
 async def update_alerta(body: AlertaIn, _admin=Depends(require_admin)):
-    mensaje = _mensaje(body.mensaje) if body.mensaje is not None else None
+    message = _template_text(body.mensaje) if body.mensaje is not None else None
 
     def write(conn):
         with conn.cursor() as cur:
@@ -453,7 +453,7 @@ async def update_alerta(body: AlertaIn, _admin=Depends(require_admin)):
                     "mensaje" = COALESCE(%s, "mensaje")
                 WHERE "id" = %s
                 """,
-                (body.activo, mensaje, ALERTA_ID),
+                (body.activo, message, ALERTA_ID),
             )
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="La alerta no está creada")
@@ -508,7 +508,7 @@ async def update_campo(id_campo: str, body: CampoIn, _admin=Depends(require_admi
     return _run(write)
 
 
-def _send_prueba(conn) -> dict:
+def _send_trial(conn) -> dict:
     url, token = _require_token()
     now = _now()
     with conn.cursor() as cur:
@@ -544,7 +544,7 @@ def _send_prueba(conn) -> dict:
             (ALERTA_ID,),
         )
         named = cur.fetchone()
-        target = _prueba_destination(row[0], blocked)
+        target = _trial_destination(row[0], blocked)
         body = _render(row[1], (named[0] if named else "") or "el campo", now.date() - timedelta(days=1))
         try:
             response = httpx.post(
@@ -557,7 +557,7 @@ def _send_prueba(conn) -> dict:
                 timeout=30,
             )
         except httpx.HTTPError:
-            logger.error("whapi prueba request failed")
+            logger.error("whapi trial request failed")
             _insert_envio(
                 cur,
                 id_campo="prueba",
@@ -565,7 +565,7 @@ def _send_prueba(conn) -> dict:
                 enviado=False,
                 motivo="error",
                 grupo=target,
-                mensaje=body,
+                message=body,
                 now=now,
             )
             return {
@@ -573,7 +573,7 @@ def _send_prueba(conn) -> dict:
                 "detail": "Whapi no respondió. No se marcó como enviado.",
             }
         status = response.status_code
-        logger.info("whapi prueba status=%s", status)
+        logger.info("whapi trial status=%s", status)
         if status < 200 or status >= 300:
             _insert_envio(
                 cur,
@@ -582,7 +582,7 @@ def _send_prueba(conn) -> dict:
                 enviado=False,
                 motivo="error",
                 grupo=target,
-                mensaje=body,
+                message=body,
                 now=now,
             )
             return {
@@ -596,7 +596,7 @@ def _send_prueba(conn) -> dict:
             enviado=True,
             motivo="prueba",
             grupo=target,
-            mensaje=body,
+            message=body,
             now=now,
         )
     redacted = _redact(response.text, token)
@@ -608,10 +608,10 @@ def _send_prueba(conn) -> dict:
     }
 
 
-@router.post("/api/utilidades/alertas/prueba")
-async def enviar_prueba(_admin=Depends(require_admin)):
+@router.post("/api/utilidades/alertas/trial")
+async def send_trial(_admin=Depends(require_admin)):
     _require_token()
-    outcome = _run(_send_prueba)
+    outcome = _run(_send_trial)
     if not outcome["ok"]:
         raise HTTPException(status_code=502, detail=outcome["detail"])
     return outcome

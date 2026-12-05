@@ -22,10 +22,10 @@ MOTIVO_CON_REGISTRO = "con_registro"
 MOTIVO_ENVIADO = "enviado"
 MOTIVO_SIN_GRUPO = "sin_grupo"
 MOTIVO_DIA_APAGADO = "dia_apagado"
-MOTIVO_PRUEBA = "prueba"
+MOTIVO_TRIAL = "prueba"
 MOTIVO_ERROR = "error"
 
-# Production farm groups. The prueba command must never message these.
+# Production farm groups. The trial command must never message these.
 FARM_GROUP_IDS = frozenset(
     {
         "120363191644275295@g.us",  # Talagante
@@ -34,7 +34,7 @@ FARM_GROUP_IDS = frozenset(
         "120363319703806647@g.us",  # KONTROLAG
     }
 )
-PRUEBA_GROUP_ID = "120363430827455202@g.us"
+TRIAL_GROUP_ID = "120363430827455202@g.us"
 
 
 @dataclass(frozen=True)
@@ -143,16 +143,16 @@ def alert_message(nombre: str, yesterday: date) -> str:
     return render_message(None, nombre, yesterday)
 
 
-def prueba_message(hoy: date) -> str:
+def trial_message(today: date) -> str:
     return (
         "Prueba de Alerta tarjas registro. Fecha Chile "
-        f"{hoy.strftime('%d/%m/%Y')}. "
+        f"{today.strftime('%d/%m/%Y')}. "
         "Este mensaje no va a los grupos de los campos."
     )
 
 
-def prueba_destination(group_id: str | None, blocked: set[str] | None = None) -> str:
-    """Refuse every farm group. A new campo's group is blocked when passed in.
+def trial_destination(group_id: str | None, blocked: set[str] | None = None) -> str:
+    """Refuse every farm group. A new farm group is blocked when passed in.
 
     Without `blocked`, only the seeded failure group is accepted. With it,
     the configured test group may change as long as it is not a farm group.
@@ -162,9 +162,9 @@ def prueba_destination(group_id: str | None, blocked: set[str] | None = None) ->
     if blocked:
         banned.update(item.strip() for item in blocked if item and item.strip())
     if not target or target in banned:
-        raise ValueError("prueba only sends to the test group")
-    if blocked is None and target != PRUEBA_GROUP_ID:
-        raise ValueError("prueba only sends to the test group")
+        raise ValueError("trial send only goes to the test group")
+    if blocked is None and target != TRIAL_GROUP_ID:
+        raise ValueError("trial send only goes to the test group")
     return target
 
 
@@ -177,19 +177,19 @@ def plan(
     already_sent,
     template: str | None = None,
 ) -> list[Action]:
-    """One action per active campo. An inactive alert yields nothing to send or record."""
+    """One action per active farm. An inactive alert yields nothing to send or record."""
     if not alerta_activa:
         return []
     actions: list[Action] = []
-    for campo in campos:
-        if not campo.activo:
+    for farm in campos:
+        if not farm.activo:
             continue
-        group = (campo.id_grupo_whapi or "").strip() or None
-        day_on = weekday_on(campo.dias, yesterday)
-        sent = bool(already_sent(campo.id_campo, yesterday))
+        group = (farm.id_grupo_whapi or "").strip() or None
+        day_on = weekday_on(farm.dias, yesterday)
+        sent = bool(already_sent(farm.id_campo, yesterday))
         registered = False
         if day_on and not sent:
-            registered = bool(has_tarjas(campo.nombre, yesterday))
+            registered = bool(has_tarjas(farm.nombre, yesterday))
         outcome = decide(
             alerta_activa=True,
             weekday_on=day_on,
@@ -197,11 +197,11 @@ def plan(
             group_id=group,
             already_sent=sent,
         )
-        message = render_message(template, campo.nombre, yesterday) if outcome.send else None
+        message = render_message(template, farm.nombre, yesterday) if outcome.send else None
         actions.append(
             Action(
-                id_campo=campo.id_campo,
-                nombre=campo.nombre,
+                id_campo=farm.id_campo,
+                nombre=farm.nombre,
                 send=outcome.send,
                 motivo=outcome.motivo,
                 record=outcome.record,
@@ -216,14 +216,14 @@ def accepted(status: int) -> bool:
     return 200 <= status < 300
 
 
-def dispatch_prueba(group_id: str | None, hoy: date, send, body: str | None = None, blocked: set[str] | None = None):
-    """Call send once, and only after the destination is the prueba group.
+def dispatch_trial(group_id: str | None, today: date, send, body: str | None = None, blocked: set[str] | None = None):
+    """Call send once, and only after the destination is the trial group.
 
     send(to, body) -> (status, response). A non-2xx is not a successful send.
-    `body` is the saved template already rendered. Without it, the fixed prueba line is used.
+    `body` is the saved template already rendered. Without it, the fixed trial line is used.
     """
-    target = prueba_destination(group_id, blocked)
-    body = body or prueba_message(hoy)
+    target = trial_destination(group_id, blocked)
+    body = body or trial_message(today)
     status, response = send(target, body)
     if not accepted(status):
         return {
@@ -241,6 +241,6 @@ def dispatch_prueba(group_id: str | None, hoy: date, send, body: str | None = No
         "status": status,
         "response": response,
         "enviado": True,
-        "motivo": MOTIVO_PRUEBA,
+            "motivo": MOTIVO_TRIAL,
         "exit": 0,
     }

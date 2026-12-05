@@ -6,7 +6,7 @@ import os
 
 import httpx
 
-from alerta_tarjas.decision import prueba_destination
+from alerta_tarjas.decision import trial_destination
 
 
 class WhapiConfigError(RuntimeError):
@@ -38,9 +38,9 @@ def post_text(
     blocked: set[str] | None = None,
     client: httpx.Client | None = None,
 ) -> tuple[int, str]:
-    """POST /messages/text. allow_farms is false only for the prueba command."""
+    """POST /messages/text. allow_farms is false only for the trial command."""
     if not allow_farms:
-        prueba_destination(to, blocked)
+        trial_destination(to, blocked)
     url, token = _config()
     headers = {
         "Authorization": f"Bearer {token}",

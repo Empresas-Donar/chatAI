@@ -21,17 +21,23 @@ No es Costo Empresa. No usa 1,45 ni 1,50. Cualquier estado de la tarja cuenta: b
 - No se copia en `chatai/Dockerfile`. `deploy.yml` ignora `automations/**`.
 - `WHAPI_TOKEN` es un secreto de entorno. No va al git. La URL también se lee del entorno (`WHAPI_URL`).
 
+## Idioma
+
+El código de este paquete va solo en inglés: funciones, variables, comentarios y logs. No se mezcla una palabra en español en una frase en inglés.
+
+Sigue en español el texto del WhatsApp, los nombres de columnas (`mensaje`, `grupo_prueba_id`) y este archivo. El comando viejo `prueba` sigue funcionando; el nombre en código es `trial`.
+
 ## Comandos
 
 Desde esta carpeta:
 
 ```bash
 python -m alerta_tarjas run
-python -m alerta_tarjas prueba
+python -m alerta_tarjas trial
 ```
 
 - `run` es el cron. Usa la hora de `America/Santiago`. Si `intranet.alerta.activo` está apagado, no envía. Solo escribe al grupo del campo cuando ayer fue día de trabajo y no hay tarjas. Una segunda corrida el mismo día no vuelve a enviar.
-- `prueba` manda un solo mensaje al grupo de prueba (Alerta Fallos Automatizacion). No lee ni escribe a los grupos de Talagante, Isla de Maipo, Zúñiga ni KONTROLAG. Si Whapi no responde 2xx, termina con error y no marca `enviado`.
+- `trial` manda un solo mensaje al grupo de prueba (Alerta Fallos Automatizacion). No lee ni escribe a los grupos de Talagante, Isla de Maipo, Zúñiga ni KONTROLAG. Si Whapi no responde 2xx, termina con error y no marca `enviado`. `prueba` hace lo mismo.
 
 ## Horario
 

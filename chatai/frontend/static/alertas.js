@@ -271,7 +271,7 @@
     setBusy(true);
     showError('');
     statusEl.textContent = 'Enviando prueba…';
-    const res = await fetch('/api/utilidades/alertas/prueba', { method: 'POST' });
+    const res = await fetch('/api/utilidades/alertas/trial', { method: 'POST' });
     setBusy(false);
     if (!res.ok) {
       statusEl.textContent = '';

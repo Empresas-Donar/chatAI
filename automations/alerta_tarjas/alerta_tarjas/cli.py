@@ -1,4 +1,4 @@
-"""run is the 08:00 cron. prueba sends one message to the failure group."""
+"""run is the 08:00 cron. trial sends one message to the failure group."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from psycopg2 import errors as pg_errors
 from alerta_tarjas.decision import Campo
 from alerta_tarjas.decision import WEEKDAYS
 from alerta_tarjas.decision import accepted
-from alerta_tarjas.decision import dispatch_prueba
+from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
@@ -38,12 +38,12 @@ SANTIAGO = ZoneInfo("America/Santiago")
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = list(sys.argv[1:] if argv is None else argv)
-    if args not in (["run"], ["prueba"]):
-        print("usage: python -m alerta_tarjas run|prueba", file=sys.stderr)
+    if args not in (["run"], ["trial"], ["prueba"]):
+        print("usage: python -m alerta_tarjas run|trial", file=sys.stderr)
         return 2
     try:
-        if args[0] == "prueba":
-            return execute_prueba()
+        if args[0] in ("trial", "prueba"):
+            return execute_trial()
         return execute_run()
     except WhapiConfigError as exc:
         log.error("%s", exc)
@@ -122,12 +122,12 @@ def _record(conn, alerta_id: str, actions, yesterday, now) -> bool:
     quiet = {"dia_apagado", "con_registro", "sin_grupo"}
     for action in actions:
         if not action.record:
-            log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
+            log.info("farm %s already sent for %s", action.id_campo, yesterday.isoformat())
             continue
         lock_envio(conn, alerta_id, action.id_campo, yesterday)
         if already_sent(conn, alerta_id, action.id_campo, yesterday):
             conn.commit()
-            log.info("campo %s already sent for %s", action.id_campo, yesterday.isoformat())
+            log.info("farm %s already sent for %s", action.id_campo, yesterday.isoformat())
             continue
         if action.motivo in quiet and already_noted(
             conn, alerta_id, action.id_campo, yesterday, action.motivo or ""
@@ -137,7 +137,7 @@ def _record(conn, alerta_id: str, actions, yesterday, now) -> bool:
         motivo = action.motivo
         enviado = False
         enviado_en = None
-        mensaje = action.message
+        message = action.message
         grupo = action.group_id if action.send else None
         if action.send:
             try:
@@ -145,7 +145,7 @@ def _record(conn, alerta_id: str, actions, yesterday, now) -> bool:
             except WhapiConfigError:
                 raise
             except Exception:
-                log.exception("whapi failed for campo %s", action.id_campo)
+                log.exception("whapi failed for farm %s", action.id_campo)
                 motivo = "error"
                 failed = True
             else:
@@ -154,7 +154,7 @@ def _record(conn, alerta_id: str, actions, yesterday, now) -> bool:
                     motivo = "enviado"
                     enviado_en = now
                 else:
-                    log.error("whapi status %s for campo %s", status, action.id_campo)
+                    log.error("whapi status %s for farm %s", status, action.id_campo)
                     motivo = "error"
                     failed = True
         try:
@@ -166,21 +166,21 @@ def _record(conn, alerta_id: str, actions, yesterday, now) -> bool:
                 enviado=enviado,
                 motivo=motivo or "error",
                 id_grupo_whapi=grupo if action.send else action.group_id,
-                mensaje=mensaje if action.send else None,
+                message=message if action.send else None,
                 revisado_en=now,
                 enviado_en=enviado_en,
             )
             conn.commit()
         except pg_errors.UniqueViolation:
             conn.rollback()
-            log.info("campo %s envío ya registrado para %s", action.id_campo, yesterday.isoformat())
+            log.info("farm %s send already recorded for %s", action.id_campo, yesterday.isoformat())
             continue
-        log.info("%s campo %s motivo=%s", alerta_id, action.id_campo, motivo)
+        log.info("%s farm %s reason=%s", alerta_id, action.id_campo, motivo)
     return failed
 
 
-def execute_prueba() -> int:
-    """One live message to the prueba group. Does not read the farm groups."""
+def execute_trial() -> int:
+    """One live message to the trial group. Does not read the farm groups."""
     now = _now()
     conn = connect()
     try:
@@ -199,14 +199,14 @@ def execute_prueba() -> int:
             return post_text(to, text, allow_farms=False, blocked=blocked)
 
         try:
-            result = dispatch_prueba(group_id, now.date(), send, body=body, blocked=blocked)
+            result = dispatch_trial(group_id, now.date(), send, body=body, blocked=blocked)
         except ValueError:
-            log.error("prueba refused the configured group")
+            log.error("trial send refused the configured group")
             return 1
         except WhapiConfigError:
             raise
         except Exception:
-            log.exception("prueba whapi failed")
+            log.exception("trial whapi failed")
             return 1
 
         enviado = bool(result["enviado"])
@@ -224,7 +224,7 @@ def execute_prueba() -> int:
             enviado=enviado,
             motivo=result["motivo"],
             id_grupo_whapi=result["to"],
-            mensaje=result["body"],
+            message=result["body"],
             revisado_en=now,
             enviado_en=now if enviado else None,
         )
