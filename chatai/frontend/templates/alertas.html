@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block title %}Alertas tarjas — Donar{% endblock %}
+{% block gf_attrs %}data-skip-auto-report{% endblock %}
+
+{% block body %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1>Alertas tarjas</h1>
+      <p id="al-lead">Si ayer era día de trabajo del campo y no hay tarjas registradas, a las 08:00 se envía un WhatsApp al grupo de ese campo.</p>
+    </div>
+  </div>
+
+  <p class="err-text" id="al-error" hidden></p>
+
+  <form id="al-switch" class="al-switch" onsubmit="return false" hidden>
+    <h2>Alerta tarjas registro</h2>
+    <label class="al-toggle">
+      <input id="al-activo" type="checkbox" />
+      <span class="al-toggle-track" aria-hidden="true"></span>
+      <span id="al-activo-text">Activada</span>
+    </label>
+  </form>
+
+  <form id="al-mensaje" class="table-card al-mensaje" onsubmit="return false" hidden>
+    <div class="table-header">
+      <span>Mensaje</span>
+      <span class="al-tokens">{fecha} es el día, por ejemplo viernes 4 de diciembre · {campo} es el nombre del campo</span>
+    </div>
+    <div class="al-mensaje-body">
+      <label class="al-sr" for="al-template">Mensaje</label>
+      <textarea id="al-template" class="al-template" rows="3" maxlength="500"></textarea>
+      <p class="al-preview-label">Así llega al grupo</p>
+      <p class="al-preview" id="al-preview"></p>
+    </div>
+  </form>
+
+  <div class="table-card" id="al-card" hidden>
+    <div class="table-header">
+      <span>Campos</span>
+      <span class="count" id="al-count"></span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Campo</th>
+          <th>Activo</th>
+          <th class="al-day">Lu</th>
+          <th class="al-day">Ma</th>
+          <th class="al-day">Mi</th>
+          <th class="al-day">Ju</th>
+          <th class="al-day">Vi</th>
+          <th class="al-day">Sá</th>
+          <th class="al-day">Do</th>
+          <th>Grupo</th>
+          <th>Nombre del grupo</th>
+        </tr>
+      </thead>
+      <tbody id="al-body"></tbody>
+    </table>
+  </div>
+
+  <div class="al-actions" id="al-actions">
+    <button type="button" class="btn btn-primary" id="al-save" disabled>Guardar</button>
+    <button type="button" class="btn btn-secondary" id="al-prueba" disabled>Enviar prueba</button>
+    <p id="al-status" class="al-status">Cargando…</p>
+  </div>
+
+  <div class="table-card" id="al-hist-card" hidden>
+    <div class="table-header">
+      <span>Últimas revisiones</span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Revisado</th>
+          <th>Campo</th>
+          <th>Fecha</th>
+          <th>Motivo</th>
+          <th>Mensaje</th>
+        </tr>
+      </thead>
+      <tbody id="al-hist"></tbody>
+    </table>
+  </div>
+</div>
+<style>
+.al-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.al-actions .btn-secondary { border: 1px solid var(--border); }
+.al-status { color: var(--text-muted); margin: 0; }
+.al-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+.al-switch h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.al-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.al-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.al-toggle-track {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: #d9d1c7;
+  position: relative;
+  transition: background .15s ease;
+}
+.al-toggle-track::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .15s ease;
+}
+.al-toggle input:checked + .al-toggle-track { background: var(--terra); }
+.al-toggle input:checked + .al-toggle-track::after { transform: translateX(18px); }
+.al-toggle input:focus-visible + .al-toggle-track {
+  box-shadow: 0 0 0 3px rgba(196, 80, 58, 0.2);
+}
+.al-day { text-align: center; width: 36px; }
+.al-day-cell { text-align: center; }
+.al-grupo, .al-nombre { width: 100%; min-width: 140px; }
+#al-card, #al-hist-card { overflow-x: auto; }
+#al-card { margin-bottom: 16px; }
+.al-note { color: var(--text-muted); font-size: 12px; }
+.al-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.al-mensaje { margin-bottom: 16px; }
+.al-mensaje .table-header { flex-wrap: wrap; gap: 4px 12px; }
+.al-mensaje .table-header .al-tokens {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  text-align: right;
+}
+.al-mensaje-body { padding: 14px 16px 16px; }
+.al-template {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 92px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.al-template:focus {
+  outline: none;
+  border-color: var(--terra);
+  box-shadow: 0 0 0 3px rgba(196, 80, 58, 0.12);
+}
+.al-preview-label {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.al-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg, #F7F5F0);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.al-preview strong { font-weight: 700; }
+@media (max-width: 720px) {
+  .al-actions { flex-wrap: wrap; }
+}
+</style>
+<script src="/static/alertas.js?v={{ static_v }}"></script>
+{% endblock %}
