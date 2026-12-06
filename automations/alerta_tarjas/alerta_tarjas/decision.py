@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 WEEKDAYS = (
     "lunes",
@@ -73,6 +73,27 @@ def names_match(farm_name: str | None, payment_name: str | None) -> bool:
 
 def weekday_on(days: dict, day: date) -> bool:
     return bool(days.get(WEEKDAYS[day.weekday()]))
+
+
+def pending_dates(days: dict, today: date) -> list[date]:
+    """Work days still due on a checked morning.
+
+    The run only speaks on a day the admin left on. If the morning after a
+    checked day is off, that check waits until the next checked morning.
+    """
+    if not weekday_on(days, today):
+        return []
+    pending: list[date] = []
+    cursor = today - timedelta(days=1)
+    for _ in range(14):
+        alert_on = cursor + timedelta(days=1)
+        if alert_on < today and weekday_on(days, alert_on):
+            break
+        if weekday_on(days, cursor):
+            pending.append(cursor)
+        cursor -= timedelta(days=1)
+    pending.reverse()
+    return pending
 
 
 def decide(
