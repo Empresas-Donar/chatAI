@@ -16,7 +16,7 @@ from alerta_tarjas.decision import dispatch_trial
 from alerta_tarjas.decision import names_match
 from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import pending_dates
-from alerta_tarjas.decision import template_for
+from alerta_tarjas.decision import format_date
 from alerta_tarjas.decision import trial_destination
 from alerta_tarjas.decision import trial_message
 from alerta_tarjas.state import TARJAS_EXISTS_SQL
@@ -53,27 +53,56 @@ def _never_sent(farm_id, day):
     return False
 
 
-def test_unchecked_sunday_waits_until_monday_for_saturday():
-    """Admin left Sunday off and Saturday on, except KONTROLAG."""
+SAVED = "Alerta tarjas registro. Ayer {fecha} no hay tarjas registradas en {campo}."
+
+
+def _message(farm_name, day):
+    return SAVED.replace("{fecha}", format_date(day)).replace("{campo}", farm_name)
+
+
+def test_admin_days_decide_when_the_saved_message_goes_out():
+    """The checkboxes are the schedule. The saved text is the message."""
     sunday = date(2026, 12, 6)
     monday = date(2026, 12, 7)
     saturday = date(2026, 12, 5)
     friday = date(2026, 12, 4)
     field = _days(domingo=True)
     weekend_off = _days(sabado=True, domingo=True)
+    sunday_on = _days()
+
     assert pending_dates(field, sunday) == []
     assert pending_dates(weekend_off, sunday) == []
     assert pending_dates(field, monday) == [saturday]
     assert pending_dates(weekend_off, monday) == [friday]
-    assert pending_dates(field, saturday) == [friday]
-    assert pending_dates(weekend_off, saturday) == []
-    assert pending_dates(_days(), sunday) == [saturday]
-    assert template_for(
-        "Ayer {fecha} no hay tarjas en {campo}.", saturday, monday
-    ) == "El {fecha} no hay tarjas en {campo}."
-    assert template_for(
-        "Ayer {fecha} no hay tarjas en {campo}.", sunday, monday
-    ) == "Ayer {fecha} no hay tarjas en {campo}."
+    assert pending_dates(sunday_on, sunday) == [saturday]
+    assert pending_dates(sunday_on, monday) == [sunday]
+    assert pending_dates(sunday_on, date(2026, 12, 2)) == [date(2026, 12, 1)]
+
+    monday_ask = plan(
+        [_farm("1", "TALAGANTE", ISLA, field)],
+        yesterday=pending_dates(field, monday)[0],
+        alert_active=True,
+        has_rows=_no,
+        already_sent=_never_sent,
+        template=SAVED,
+    )
+    assert monday_ask[0].send is True
+    assert monday_ask[0].message == _message("TALAGANTE", saturday)
+
+    sunday_ask = plan(
+        [_farm("1", "TALAGANTE", ISLA, sunday_on)],
+        yesterday=pending_dates(sunday_on, sunday)[0],
+        alert_active=True,
+        has_rows=_no,
+        already_sent=_never_sent,
+        template=SAVED,
+    )
+    assert sunday_ask[0].send is True
+    assert sunday_ask[0].message == _message("TALAGANTE", saturday)
+    assert sunday_ask[0].message == (
+        "Alerta tarjas registro. Ayer sábado 5 de diciembre de 2026 "
+        "no hay tarjas registradas en TALAGANTE."
+    )
 
 
 def test_kontrolag_saturday_does_not_send():

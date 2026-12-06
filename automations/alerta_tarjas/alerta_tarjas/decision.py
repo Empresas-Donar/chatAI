@@ -96,14 +96,6 @@ def pending_dates(days: dict, today: date) -> list[date]:
     return pending
 
 
-def template_for(template: str | None, reviewed_on: date, today: date) -> str | None:
-    """Keep the saved text. A deferred day must not say 'Ayer'."""
-    if reviewed_on == today - timedelta(days=1):
-        return template
-    source = (template or "").strip() or DEFAULT_MESSAGE
-    return source.replace("Ayer {fecha}", "El {fecha}")
-
-
 def decide(
     *,
     alert_active: bool,

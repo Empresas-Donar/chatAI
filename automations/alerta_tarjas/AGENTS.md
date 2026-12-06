@@ -4,7 +4,7 @@ Este trabajo no es parte de ChatAI. Vive solo en `automations/alerta_tarjas/`.
 
 ## Qué hace
 
-Todos los días a las 08:00, hora de Chile, revisa cada campo activo. Solo escribe si ese día está marcado en el administrador. Si un día marcado no tiene tarjas, el aviso sale al día siguiente. Si ese día está apagado, espera al próximo día marcado.
+Todos los días a las 08:00, hora de Chile, revisa cada campo activo. Solo escribe si ese día está marcado en el administrador. Si un día marcado no tiene tarjas, el aviso sale al día siguiente. Si ese día está apagado, espera al próximo día marcado. El texto es el que quedó guardado en la pantalla, con `{fecha}` y `{campo}`.
 
 Con el domingo apagado y el sábado marcado, el domingo no escribe y el lunes pregunta por el sábado. Si el sábado también está apagado, como KONTROLAG, el lunes no pregunta por el sábado.
 

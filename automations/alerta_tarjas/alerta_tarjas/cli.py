@@ -19,7 +19,6 @@ from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import pending_dates
-from alerta_tarjas.decision import template_for
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
 from alerta_tarjas.state import connect
@@ -117,7 +116,7 @@ def execute_run() -> int:
                     already_sent=lambda farm_id, day, alert_id=alert_id: already_sent(
                         conn, alert_id, farm_id, day
                     ),
-                    template=template_for(alert.get("mensaje"), reviewed_on, today),
+                    template=alert.get("mensaje"),
                 )
                 if _record(conn, alert_id, actions, reviewed_on, now):
                     failed = True
