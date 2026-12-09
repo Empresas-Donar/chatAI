@@ -284,6 +284,19 @@
     reloadHistory();
   });
 
+  document.querySelectorAll('.al-tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      const panel = tab.dataset.panel;
+      document.querySelectorAll('.al-tab').forEach(function (other) {
+        const on = other === tab;
+        other.classList.toggle('is-active', on);
+        other.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      document.getElementById('al-panel-registro').hidden = panel !== 'registro';
+      document.getElementById('al-panel-semanal').hidden = panel !== 'semanal';
+    });
+  });
+
   load().catch(function () {
     statusEl.textContent = '';
     showError('No se pudo cargar la alerta.');

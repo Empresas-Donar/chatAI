@@ -1,0 +1,319 @@
+"""Postgres for the weekly contractor report. Callers own the transaction."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime
+from pathlib import Path
+
+from services.contractor_report_alert import ALERT_ID
+from services.contractor_report_alert import FARM_GROUP_ALERT_ID
+from services.contractor_report_alert import FARM_IDS
+from services.contractor_report_alert import Farm
+
+_SCHEMA_NAME = "09_alerta_reporte_contratistas.sql"
+
+
+def schema_path() -> Path | None:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        path = parent / "sql" / "intranet" / _SCHEMA_NAME
+        if path.is_file():
+            return path
+    return None
+
+
+def ensure_schema(conn) -> None:
+    path = schema_path()
+    if path is None:
+        return
+    with conn.cursor() as cur:
+        cur.execute(path.read_text(encoding="utf-8"))
+
+
+def load_settings(conn) -> dict | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT "id", "activo", to_char("hora", 'HH24:MI') AS hora,
+                   "mensaje", "grupo_prueba_id", "grupo_prueba_nombre",
+                   "fecha_inicio", "fecha_termino",
+                   "dia_envio", "dias_antes"
+            FROM intranet.alerta
+            WHERE "id" = %s
+            """,
+            (ALERT_ID,),
+        )
+        row = cur.fetchone()
+    if row is None:
+        return None
+    return {
+        "id": row[0],
+        "active": bool(row[1]),
+        "send_time": row[2] or "",
+        "message": row[3] or "",
+        "trial_group_id": row[4] or "",
+        "trial_group_name": row[5] or "",
+        "start_date": row[6],
+        "end_date": row[7],
+        "send_weekday": int(row[8]) if row[8] is not None else 2,
+        "days_before": int(row[9]) if row[9] is not None else 7,
+    }
+
+
+def save_settings(
+    conn,
+    *,
+    active: bool,
+    send_time: str,
+    message: str,
+    start_date: date,
+    end_date: date,
+    send_weekday: int,
+    days_before: int,
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE intranet.alerta
+            SET "activo" = %s,
+                "hora" = %s,
+                "mensaje" = %s,
+                "fecha_inicio" = %s,
+                "fecha_termino" = %s,
+                "dia_envio" = %s,
+                "dias_antes" = %s
+            WHERE "id" = %s
+            """,
+            (
+                active,
+                send_time,
+                message,
+                start_date,
+                end_date,
+                send_weekday,
+                days_before,
+                ALERT_ID,
+            ),
+        )
+        if cur.rowcount != 1:
+            raise LookupError(ALERT_ID)
+
+
+def load_farms(conn) -> list[Farm]:
+    """Farms 1..4. The WhatsApp group is the one already stored for the 08:00 alert."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT c."id_campo"::text,
+                   c."nombre",
+                   cam."id_grupo_whapi"
+            FROM appsheet.tarjas_campo c
+            LEFT JOIN intranet.campos cam
+              ON cam."id_campo" = c."id_campo"::text
+             AND cam."alerta_id" = %s
+            WHERE c."id_campo"::text = ANY(%s)
+            ORDER BY c."id_campo"::text
+            """,
+            (FARM_GROUP_ALERT_ID, list(FARM_IDS)),
+        )
+        rows = cur.fetchall()
+    farms = []
+    for farm_id, name, group_id in rows:
+        farms.append(
+            Farm(
+                farm_id=str(farm_id),
+                name=name or "",
+                group_id=(group_id or "").strip() or None,
+            )
+        )
+    return farms
+
+
+def load_blocked_groups(conn) -> set[str]:
+    """Every id_grupo_whapi on intranet.campos. The trial send refuses them."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT "id_grupo_whapi"
+            FROM intranet.campos
+            WHERE btrim(coalesce("id_grupo_whapi", '')) <> ''
+            """
+        )
+        return {row[0].strip() for row in cur.fetchall() if row[0] and str(row[0]).strip()}
+
+
+def load_catalog(conn) -> list[dict]:
+    """One row per contractor name on farms 1..4. Duplicates stay; the roster folds them."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT "id_campo"::text, "nombre"
+            FROM appsheet.tarjas_contratistas
+            WHERE "id_campo"::text = ANY(%s)
+            ORDER BY "id_campo"::text, "nombre"
+            """,
+            (list(FARM_IDS),),
+        )
+        rows = cur.fetchall()
+    return [
+        {"farm_id": str(row[0]), "contractor": (row[1] or "").strip()}
+        for row in rows
+        if row[1] and str(row[1]).strip()
+    ]
+
+
+def cosecha_contractors(conn, start: date, end: date, farms) -> list[dict]:
+    """Legal names with capachos that week, one list per farm."""
+    from services.cosecha_pago import capachos_por_contratista
+
+    found: list[dict] = []
+    with conn.cursor() as cur:
+        for farm in farms:
+            counts = capachos_por_contratista(
+                cur, start.isoformat(), end.isoformat(), farm.name
+            )
+            for name, capachos in counts.items():
+                text = (name or "").strip()
+                if text and int(capachos) > 0:
+                    found.append(
+                        {
+                            "empresa": farm.name,
+                            "contractor": text,
+                            "capachos": int(capachos),
+                        }
+                    )
+    return found
+
+
+def contractor_counts(conn, start: date, end: date) -> list[dict]:
+    """Approved contractor tarjas in the week. Tractorista rows stay out."""
+    from services.contractor_report_pdf import detalle_where
+
+    where, params = detalle_where(start, end)
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            SELECT nombre_campo AS empresa,
+                   contratista AS contractor,
+                   COUNT(*)::int AS row_count
+            FROM appsheet.tarjas_pagos
+            {where}
+              AND btrim(coalesce(contratista, '')) <> ''
+              AND btrim(coalesce(nombre_campo, '')) <> ''
+            GROUP BY nombre_campo, contratista
+            ORDER BY nombre_campo, contratista
+            """,
+            params,
+        )
+        rows = cur.fetchall()
+    return [
+        {"empresa": row[0], "contractor": row[1], "row_count": int(row[2])}
+        for row in rows
+    ]
+
+
+def already_sent(conn, farm_id: str, start: date, end: date) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT EXISTS (
+                SELECT 1
+                FROM intranet.reporte_envio
+                WHERE "alerta_id" = %s
+                  AND "id_campo" = %s
+                  AND "fecha_inicio" = %s
+                  AND "fecha_termino" = %s
+                  AND "motivo" = 'enviado'
+                  AND "enviado"
+            )
+            """,
+            (ALERT_ID, farm_id, start, end),
+        )
+        row = cur.fetchone()
+    return bool(row and row[0])
+
+
+def lock_send(conn, farm_id: str, start: date, end: date) -> None:
+    token = f"{ALERT_ID}:{farm_id}:{start.isoformat()}:{end.isoformat()}"
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (token,))
+
+
+def insert_envio(
+    conn,
+    *,
+    farm_id: str,
+    start: date,
+    end: date,
+    sent: bool,
+    reason: str,
+    group_id: str | None,
+    message: str | None,
+    contractors: str | None,
+    reviewed_at: datetime,
+    sent_at: datetime | None,
+) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO intranet.reporte_envio (
+                "id", "alerta_id", "id_campo", "fecha_inicio", "fecha_termino",
+                "enviado", "motivo", "id_grupo_whapi", "mensaje", "contratistas",
+                "revisado_en", "enviado_en"
+            ) VALUES (
+                %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                %s AT TIME ZONE 'America/Santiago',
+                CASE
+                    WHEN %s IS NULL THEN NULL
+                    ELSE %s AT TIME ZONE 'America/Santiago'
+                END
+            )
+            """,
+            (
+                str(uuid.uuid4()),
+                ALERT_ID,
+                farm_id,
+                start,
+                end,
+                sent,
+                reason,
+                group_id,
+                message,
+                contractors,
+                reviewed_at,
+                sent_at,
+                sent_at,
+            ),
+        )
+
+
+def load_history(conn, limit: int = 20) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT "id_campo", "fecha_inicio", "fecha_termino", "enviado",
+                   "motivo", "mensaje", "revisado_en"
+            FROM intranet.reporte_envio
+            WHERE "alerta_id" = %s
+            ORDER BY "revisado_en" DESC
+            LIMIT %s
+            """,
+            (ALERT_ID, limit),
+        )
+        rows = cur.fetchall()
+    history = []
+    for row in rows:
+        reviewed = row[6]
+        history.append(
+            {
+                "farm_id": row[0],
+                "start_date": row[1],
+                "end_date": row[2],
+                "sent": bool(row[3]),
+                "reason": row[4],
+                "message": (row[5] or "")[:300],
+                "reviewed_at": reviewed,
+            }
+        )
+    return history

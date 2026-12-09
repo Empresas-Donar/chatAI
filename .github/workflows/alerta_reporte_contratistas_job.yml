@@ -1,0 +1,60 @@
+name: Deploy weekly contractor report job
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "automations/alerta_reporte_contratistas/**"
+      - "chatai/backend/services/contractor_report_alert.py"
+      - "chatai/backend/services/contractor_report_delivery.py"
+      - "chatai/backend/services/contractor_report_pdf.py"
+      - "chatai/backend/services/contractor_report_store.py"
+      - "chatai/backend/services/contractor_report_whapi.py"
+      - "chatai/backend/controllers/tarjas_controller.py"
+      - "chatai/backend/tarjas_empresa.py"
+      - "sql/intranet/09_alerta_reporte_contratistas.sql"
+      - ".github/workflows/alerta_reporte_contratistas_job.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/1072789134265/locations/global/workloadIdentityPools/github-pool/providers/github-provider
+          service_account: github-actions-deploy@integraciones-484915.iam.gserviceaccount.com
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker
+        run: gcloud auth configure-docker southamerica-west1-docker.pkg.dev --quiet
+
+      - name: Build and push
+        run: |
+          docker build \
+            -f automations/alerta_reporte_contratistas/Dockerfile \
+            -t southamerica-west1-docker.pkg.dev/integraciones-484915/integraciones/alerta-reporte-contratistas:${{ github.sha }} \
+            .
+          docker push southamerica-west1-docker.pkg.dev/integraciones-484915/integraciones/alerta-reporte-contratistas:${{ github.sha }}
+
+      - name: Deploy job
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          WHAPI_URL: ${{ secrets.WHAPI_URL }}
+          WHAPI_TOKEN: ${{ secrets.WHAPI_TOKEN }}
+          WHAPI_CHANNEL_ID: ${{ secrets.WHAPI_CHANNEL_ID }}
+          WHAPI_PHONE: ${{ secrets.WHAPI_PHONE }}
+        run: |
+          if [ -z "${WHAPI_TOKEN}" ] || [ -z "${WHAPI_URL}" ] || [ -z "${DATABASE_URL}" ]; then
+            echo "Whapi or database secrets are not configured. Image was pushed; the Cloud Run Job was not updated."
+            exit 0
+          fi
+          bash automations/alerta_reporte_contratistas/deploy_job.sh

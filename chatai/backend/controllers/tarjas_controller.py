@@ -1137,18 +1137,14 @@ def _build_detalle_filters(
     labor=None,
     campo=None,
 ):
-    """WHERE for Detalle operacional on tarjas_pagos (Aprobado only).
+    """WHERE for Detalle operacional on tarjas_pagos.
 
-    Costo por hora, Total unitario and % del pago are based on
-    total_trabajado. Costo Empresa is total_trabajado × factor. The stored
-    total_pagar column is not used for displayed money on this report.
-    tipo_pago Tractorista is excluded: those rows belong to Detalle tractorista.
+    Estado Aprobado, and Tractorista stays out. Costo por hora, Total
+    unitario and % del pago are based on total_trabajado. Costo Empresa is
+    total_trabajado × factor. The stored total_pagar column is not used
+    for displayed money on this report.
     """
-    filters = [
-        "fecha::date BETWEEN %s AND %s",
-        "estado = 'Aprobado'",
-        not_tractorista_sql(),
-    ]
+    filters = ["fecha::date BETWEEN %s AND %s", "estado = 'Aprobado'", not_tractorista_sql()]
     params: list = [fecha_inicio, fecha_termino]
     if contratista:
         filters.append("contratista = %s")
@@ -5129,7 +5125,8 @@ def _build_detalle_html(
     empresa: str | None = None,
 ) -> str:
     """Shared by the standalone PDF endpoint and the bulk /reportes PDF
-    (issue #116) — a single source of truth so both stay identical."""
+    (issue #116) — a single source of truth so both stay identical.
+    """
     where, params = _build_detalle_filters(
         fecha_inicio,
         fecha_termino,

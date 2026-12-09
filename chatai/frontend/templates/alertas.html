@@ -8,9 +8,16 @@
   <div class="page-header">
     <div>
       <h1>Alertas tarjas</h1>
-      <p id="al-lead">Si un día marcado no tiene tarjas, a las 08:00 se avisa al grupo. Si el día siguiente está apagado, el aviso espera al próximo día marcado.</p>
     </div>
   </div>
+
+  <div class="al-tabs" role="tablist">
+    <button type="button" class="al-tab is-active" id="al-tab-registro" role="tab" data-panel="registro" aria-selected="true" aria-controls="al-panel-registro">Registro diario</button>
+    <button type="button" class="al-tab" id="al-tab-semanal" role="tab" data-panel="semanal" aria-selected="false" aria-controls="al-panel-semanal">Reporte semanal</button>
+  </div>
+
+  <div id="al-panel-registro" role="tabpanel" aria-labelledby="al-tab-registro">
+  <p id="al-lead" class="al-panel-lead">Si un día marcado no tiene tarjas, a las 08:00 se avisa al grupo. Si el día siguiente está apagado, el aviso espera al próximo día marcado.</p>
 
   <p class="err-text" id="al-error" hidden></p>
 
@@ -84,8 +91,146 @@
       <tbody id="al-hist"></tbody>
     </table>
   </div>
+  </div>
+
+  <div id="al-panel-semanal" role="tabpanel" aria-labelledby="al-tab-semanal" hidden>
+  <p id="rpt-lead" class="al-panel-lead">Los miércoles, a la hora guardada, cada campo recibe el detalle operacional de los contratistas que tuvieron tarjas en la semana miércoles a martes ya cerrada.</p>
+
+  <p class="err-text" id="rpt-error" hidden></p>
+
+  <form id="rpt-switch" class="al-switch" onsubmit="return false" hidden>
+    <h2>Reporte semanal por contratista</h2>
+    <label class="al-toggle">
+      <input id="rpt-active" type="checkbox" />
+      <span class="al-toggle-track" aria-hidden="true"></span>
+      <span id="rpt-active-text">Activada</span>
+    </label>
+  </form>
+
+  <form id="rpt-settings" class="table-card" onsubmit="return false" hidden>
+    <div class="table-header">
+      <span>Envío</span>
+    </div>
+    <div class="rpt-body">
+      <label>
+        Hora
+        <input id="rpt-time" type="time" step="60" value="11:30" />
+      </label>
+      <label>
+        Día de envío
+        <select id="rpt-send-day">
+          <option value="0">Cada lunes</option>
+          <option value="1">Cada martes</option>
+          <option value="2" selected>Cada miércoles</option>
+          <option value="3">Cada jueves</option>
+          <option value="4">Cada viernes</option>
+          <option value="5">Cada sábado</option>
+          <option value="6">Cada domingo</option>
+        </select>
+      </label>
+      <label>
+        Días antes
+        <input id="rpt-days-before" type="number" min="1" max="31" step="1" value="7" />
+      </label>
+    </div>
+    <p class="rpt-hint">No incluye el día de envío.</p>
+    <p class="rpt-week" id="rpt-week"></p>
+  </form>
+
+  <form id="rpt-message-card" class="table-card" onsubmit="return false" hidden>
+    <div class="table-header">
+      <span>Mensaje</span>
+      <span class="rpt-note">{campo} es el nombre del campo. En cada grupo llega el suyo.</span>
+    </div>
+    <div class="rpt-body">
+      <label class="rpt-sr" for="rpt-message">Mensaje</label>
+      <textarea id="rpt-message" rows="3" maxlength="500"></textarea>
+      <p class="rpt-preview-label">Así llega al grupo</p>
+      <p class="rpt-preview" id="rpt-preview"></p>
+    </div>
+  </form>
+
+  <div class="table-card" id="rpt-card" hidden>
+    <div class="table-header">
+      <span>Contratistas</span>
+      <label class="rpt-only" for="rpt-only-data">
+        <input type="checkbox" id="rpt-only-data" checked>
+        Mostrar los que tienen datos
+      </label>
+      <span class="rpt-note" id="rpt-range"></span>
+      <span class="count" id="rpt-count"></span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Campo</th>
+          <th>Contratista</th>
+          <th>Tarjas</th>
+          <th>Capachos</th>
+          <th>Enviar</th>
+        </tr>
+      </thead>
+      <tbody id="rpt-body"></tbody>
+    </table>
+    <p class="rpt-empty" id="rpt-empty" hidden>Ningún contratista tiene tarjas ni cosecha en estas fechas.</p>
+    <p class="rpt-hint">Capachos es el total de la cosecha. Marca Enviar en quien quieres incluir. Tractoristas no se envían. Antes de escribir en WhatsApp se pide confirmación.</p>
+  </div>
+
+  <div class="rpt-actions" id="rpt-actions">
+    <button type="button" class="btn btn-primary" id="rpt-save" disabled>Guardar</button>
+    <button type="button" class="btn btn-secondary" id="rpt-refresh" disabled>Actualizar</button>
+    <button type="button" class="btn btn-danger" id="rpt-send" disabled>Enviar marcados</button>
+    <button type="button" class="btn btn-secondary" id="rpt-trial" disabled>Probar en grupo de fallos</button>
+    <p id="rpt-status" class="rpt-status">Cargando…</p>
+  </div>
+
+  <div class="table-card" id="rpt-hist-card" hidden>
+    <div class="table-header"><span>Últimos envíos</span></div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Revisado</th>
+          <th>Campo</th>
+          <th>Desde</th>
+          <th>Hasta</th>
+          <th>Motivo</th>
+          <th>Mensaje</th>
+        </tr>
+      </thead>
+      <tbody id="rpt-hist"></tbody>
+    </table>
+  </div>
+  </div>
+
+  <div id="rpt-confirm" class="rpt-modal" hidden role="dialog" aria-modal="true" aria-labelledby="rpt-confirm-title">
+    <div class="rpt-modal-card">
+      <h2 id="rpt-confirm-title">Vas a enviar mensajes de WhatsApp</h2>
+      <p class="rpt-modal-where" id="rpt-confirm-where"></p>
+      <ul class="rpt-modal-list" id="rpt-confirm-list"></ul>
+      <p class="rpt-modal-warn" id="rpt-confirm-warn">Esto escribe en WhatsApp. Revisa la lista antes de continuar.</p>
+      <div class="rpt-modal-actions">
+        <button type="button" class="btn btn-secondary" id="rpt-confirm-cancel">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="rpt-confirm-ok">Enviar mensajes</button>
+      </div>
+    </div>
+  </div>
 </div>
 <style>
+.al-tabs { display: flex; gap: 4px; margin: 4px 0 16px; border-bottom: 1px solid var(--border); }
+.al-tab {
+  appearance: none;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.al-tab.is-active { color: var(--text); border-bottom-color: var(--terra); }
+.al-panel-lead { margin: 0 0 16px; color: var(--text-muted); }
 .al-actions {
   display: flex;
   align-items: center;
@@ -214,6 +359,195 @@
 @media (max-width: 720px) {
   .al-actions { flex-wrap: wrap; }
 }
+.rpt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+}
+.rpt-status { color: var(--text-muted); margin: 0; }
+.rpt-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 18px;
+  padding: 14px 16px 8px;
+  align-items: end;
+}
+.rpt-body label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.rpt-body input[type="text"],
+.rpt-body input[type="time"],
+.rpt-body input[type="number"],
+.rpt-body select,
+.rpt-body textarea {
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  min-width: 140px;
+}
+.rpt-body textarea {
+  display: block;
+  width: 100%;
+  min-height: 84px;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.rpt-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 8px !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  font-size: 14px !important;
+  color: var(--text) !important;
+  padding-bottom: 8px;
+}
+.rpt-week {
+  margin: 0;
+  padding: 0 16px 14px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.rpt-hint, .rpt-empty {
+  margin: 0;
+  padding: 0 16px 14px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.rpt-note {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rpt-preview-label {
+  margin: 4px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.rpt-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg, #F7F5F0);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.rpt-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+#rpt-message-card, #rpt-settings, #rpt-card { margin-bottom: 16px; }
+#rpt-card, #rpt-hist-card { overflow-x: auto; }
+.rpt-farm-line { display: flex; align-items: center; gap: 10px; }
+.rpt-farm td { font-weight: 700; }
+.rpt-farm button {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.rpt-child td:first-child { padding-left: 28px; }
+.rpt-skip { color: var(--text-muted); }
+.rpt-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  cursor: pointer;
+}
+.rpt-only input { width: 16px; height: 16px; margin: 0; }
+.rpt-send-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rpt-send-label input { width: 18px; height: 18px; margin: 0; }
+.rpt-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(28, 25, 23, .45);
+}
+.rpt-modal[hidden] { display: none; }
+.rpt-modal-card {
+  width: min(520px, 100%);
+  max-height: min(80vh, 640px);
+  overflow: auto;
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px 20px 16px;
+  box-shadow: 0 16px 40px rgba(28, 25, 23, .2);
+}
+.rpt-modal-card h2 { margin: 0 0 8px; font-size: 18px; }
+.rpt-modal-where { margin: 0 0 12px; line-height: 1.45; }
+.rpt-modal-list {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.rpt-modal-list li {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.rpt-modal-list li:last-child { border-bottom: none; }
+.rpt-modal-warn {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff4e8;
+  color: #7a3412;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.rpt-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>
 <script src="/static/alertas.js?v={{ static_v }}"></script>
+<script src="/static/reporte_contratistas.js?v={{ static_v }}"></script>
 {% endblock %}

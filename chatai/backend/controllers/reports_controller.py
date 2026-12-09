@@ -161,6 +161,42 @@ _REPORT_GENERATORS = {
 }
 
 
+def contractor_report_ids() -> tuple[str, ...]:
+    """Every box under Tarjas — Contratistas, in the order of the download page."""
+    return tuple(
+        item["id"]
+        for item in AVAILABLE_REPORTS
+        if item["category"] == "Tarjas — Contratistas"
+    )
+
+
+def render_bulk_pdf(cur, fecha_inicio, fecha_termino, empresa, contratista, report_ids) -> bytes:
+    """The PDF bytes of GET /api/reportes/bulk-pdf. One builder for the page and WhatsApp."""
+    selected = [report_id for report_id in report_ids if report_id]
+    unknown = [report_id for report_id in selected if report_id not in _REPORT_GENERATORS]
+    if unknown:
+        raise ValueError(f"Unknown reports: {unknown}")
+    if not selected:
+        raise ValueError("No reports selected")
+    sections = [
+        _REPORT_GENERATORS[report_id](cur, fecha_inicio, fecha_termino, empresa, contratista)
+        for report_id in selected
+    ]
+    body = '<div class="page-break"></div>'.join(sections)
+    html = f"""<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>{tc._PDF_CSS}{_EXTRA_BULK_CSS}</style>
+</head><body>
+{body}
+</body></html>"""
+    buf = io.BytesIO()
+    pisa.CreatePDF(io.StringIO(html), dest=buf)
+    data = buf.getvalue()
+    if not data.startswith(b"%PDF"):
+        raise RuntimeError("bulk pdf renderer returned no document")
+    return data
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 
@@ -200,31 +236,15 @@ async def bulk_pdf_download(
             status_code=503, detail="Error de conexión a la base de datos"
         )
 
-    sections: list[str] = []
     try:
         with conn.cursor() as cur:
-            for report_id in selected:
-                generator = _REPORT_GENERATORS[report_id]
-                section_html = generator(
-                    cur, fecha_inicio, fecha_termino, empresa, contratista
-                )
-                sections.append(section_html)
+            data = render_bulk_pdf(
+                cur, fecha_inicio, fecha_termino, empresa, contratista, selected
+            )
     finally:
         conn.close()
 
-    page_break = '<div class="page-break"></div>'
-    body = page_break.join(sections)
-
-    html = f"""<!DOCTYPE html>
-<html><head><meta charset="utf-8">
-<style>{tc._PDF_CSS}{_EXTRA_BULK_CSS}</style>
-</head><body>
-{body}
-</body></html>"""
-
-    buf = io.BytesIO()
-    pisa.CreatePDF(io.StringIO(html), dest=buf)
-    buf.seek(0)
+    buf = io.BytesIO(data)
 
     filename = contractor_field_filename(contratista, empresa)
     return StreamingResponse(
