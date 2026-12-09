@@ -284,6 +284,34 @@ def test_saved_message_template_is_not_rewritten():
     assert "alerta-tarjas" not in sql
 
 
+def test_scheduled_send_keeps_capachos_without_tarjas():
+    job = JOB_CLI.read_text(encoding="utf-8")
+    assert "apply_cosecha(" in job
+    assert "cosecha_contractors(" in job
+    only_capachos = ContractorFile(
+        farm_id="3",
+        farm_name="ZUÑIGA",
+        group_id="120363215306582641@g.us",
+        contractor="GUILLERMO GOMEZ RAMIREZ",
+        empresa="ZUÑIGA",
+        row_count=0,
+        has_cosecha=True,
+        capachos=9504,
+    )
+    both = _file("3", "SERVICIOS AGRICOLAS PLP SPA", 117, "120363215306582641@g.us")
+    batches = plan_batches(
+        mode="scheduled",
+        files=[only_capachos, both],
+        message=DEFAULT_MESSAGE,
+        trial_group=TRIAL_GROUP_ID,
+        blocked=set(FARM_GROUP_IDS),
+    )
+    assert len(batches) == 1
+    assert batches[0].send
+    names = [item.contractor for item in batches[0].files]
+    assert names == ["GUILLERMO GOMEZ RAMIREZ", "SERVICIOS AGRICOLAS PLP SPA"]
+
+
 def test_alert_id_is_outside_the_registration_job():
     assert ALERT_ID == "alerta-reporte-contratistas"
     assert not ALERT_ID.startswith("alerta-tarjas")

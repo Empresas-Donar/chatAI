@@ -101,6 +101,7 @@ def execute_run() -> int:
     from services.contractor_report_alert import FARM_GROUP_IDS
     from services.contractor_report_alert import REASON_NO_GROUP
     from services.contractor_report_alert import TRIAL_GROUP_ID
+    from services.contractor_report_alert import apply_cosecha
     from services.contractor_report_alert import assign_files
     from services.contractor_report_alert import due_on_send_day
     from services.contractor_report_alert import parse_hhmm
@@ -111,6 +112,7 @@ def execute_run() -> int:
     from services.contractor_report_delivery import guard_before_send
     from services.contractor_report_store import already_sent
     from services.contractor_report_store import contractor_counts
+    from services.contractor_report_store import cosecha_contractors
     from services.contractor_report_store import insert_envio
     from services.contractor_report_store import load_blocked_groups
     from services.contractor_report_store import load_farms
@@ -143,7 +145,12 @@ def execute_run() -> int:
         start, end = window_before(now.date(), days_before)
         log.info("closed week %s .. %s", start.isoformat(), end.isoformat())
         farms = load_farms(conn)
-        files = assign_files(contractor_counts(conn, start, end), farms)
+        counted = assign_files(contractor_counts(conn, start, end), farms)
+        files = apply_cosecha(
+            counted,
+            cosecha_contractors(conn, start, end, farms),
+            farms,
+        )
         sent_ids = {farm.farm_id for farm in farms if already_sent(conn, farm.farm_id, start, end)}
         blocked = set(FARM_GROUP_IDS) | load_blocked_groups(conn)
         batches = plan_batches(
