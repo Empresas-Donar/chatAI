@@ -25,6 +25,7 @@ from fastapi.templating import Jinja2Templates
 from xhtml2pdf import pisa
 
 import controllers.tarjas_controller as tc
+from services.export_filename import content_disposition, contractor_field_filename
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
@@ -225,9 +226,9 @@ async def bulk_pdf_download(
     pisa.CreatePDF(io.StringIO(html), dest=buf)
     buf.seek(0)
 
-    filename = f"reportes_{fecha_inicio}_{fecha_termino}.pdf"
+    filename = contractor_field_filename(contratista, empresa)
     return StreamingResponse(
         buf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+        headers={"Content-Disposition": content_disposition(filename, inline=True)},
     )

@@ -77,6 +77,13 @@
   filFrom.addEventListener('change', updateState);
   filTo.addEventListener('change', updateState);
 
+  function pdfDownloadName(contratista, campo) {
+    const who = (contratista || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const place = (campo || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (who && place) return `${who} (${place}).pdf`;
+    return `${who || place || 'reporte'}.pdf`;
+  }
+
   // ── Download ──────────────────────────────────────────────────────────────
   btnDownload.addEventListener('click', async () => {
     const selected = getSelected();
@@ -108,7 +115,10 @@
       const url  = URL.createObjectURL(blob);
       const a    = document.createElement('a');
       a.href     = url;
-      a.download = `reportes_${from}_${to}.pdf`;
+      a.download = window.exportDownloadName(
+        res.headers.get('Content-Disposition'),
+        pdfDownloadName(filContratista.value, filEmpresa.value),
+      );
       document.body.appendChild(a);
       a.click();
       a.remove();

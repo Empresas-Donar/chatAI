@@ -27,6 +27,18 @@ def _dmy(raw) -> str:
     return ""
 
 
+def contractor_field_filename(contratista, campo, ext: str = "pdf") -> str:
+    """AGROSERVICIOS C Y G SPA (ZUÑIGA).pdf"""
+    who = _clean(contratista)
+    place = _clean(campo)
+    if who and place:
+        stem = f"{who} ({place})"
+    else:
+        stem = who or place or "reporte"
+    suffix = ext if str(ext).startswith(".") else f".{ext}"
+    return f"{stem}{suffix}"
+
+
 def export_filename(campo, contratista, fecha_inicio, fecha_termino, ext: str) -> str:
     """Talagante(islacor) 18-11-2026 24-11-2026.pdf"""
     place = _clean(campo)

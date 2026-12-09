@@ -3,7 +3,20 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from services.export_filename import content_disposition, export_filename  # noqa: E402
+from services.export_filename import (  # noqa: E402
+    content_disposition,
+    contractor_field_filename,
+    export_filename,
+)
+
+
+def test_bulk_pdf_name_is_contractor_then_field():
+    assert (
+        contractor_field_filename("AGROSERVICIOS C Y G SPA", "ZUÑIGA")
+        == "AGROSERVICIOS C Y G SPA (ZUÑIGA).pdf"
+    )
+    assert contractor_field_filename("Herbi", None) == "Herbi.pdf"
+    assert contractor_field_filename(None, None) == "reporte.pdf"
 
 
 def test_export_name_is_field_contractor_and_dates():
