@@ -114,6 +114,7 @@ def execute_run() -> int:
     from services.contractor_report_store import contractor_counts
     from services.contractor_report_store import cosecha_contractors
     from services.contractor_report_store import insert_envio
+    from services.contractor_report_store import remember_documents
     from services.contractor_report_store import load_blocked_groups
     from services.contractor_report_store import load_farms
     from services.contractor_report_store import load_settings
@@ -214,6 +215,15 @@ def execute_run() -> int:
                 reviewed_at=now,
                 sent_at=now if sent else None,
             )
+            if outcome.get("sent_contractors"):
+                remember_documents(
+                    conn,
+                    farm_id=batch.farm_id,
+                    contractors=outcome["sent_contractors"],
+                    start=start,
+                    end=end,
+                    sent_at=now,
+                )
             conn.commit()
             if outcome["reason"] == "error":
                 failed = True

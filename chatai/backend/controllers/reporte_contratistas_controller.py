@@ -54,7 +54,9 @@ from services.contractor_report_store import load_blocked_groups
 from services.contractor_report_store import load_catalog
 from services.contractor_report_store import load_farms
 from services.contractor_report_store import load_history
+from services.contractor_report_store import document_statuses
 from services.contractor_report_store import load_settings
+from services.contractor_report_store import remember_documents
 from services.contractor_report_store import lock_send
 from services.contractor_report_store import save_settings
 from services.contractor_report_whapi import WhapiConfigError
@@ -235,6 +237,7 @@ def _view(conn, send_weekday: int | None, days_before: int | None) -> dict:
         raise HTTPException(status_code=404, detail="La alerta no está creada")
     weekday, days, send_on, start, end = _window(settings, send_weekday, days_before)
     files = _files(conn, start, end)
+    statuses = document_statuses(conn, start, end, files)
     history = []
     for row in load_history(conn):
         history.append(
@@ -272,6 +275,7 @@ def _view(conn, send_weekday: int | None, days_before: int | None) -> dict:
                 "capachos": item.capachos,
                 "has_group": bool(item.group_id),
                 "will_send": (item.row_count > 0 or item.has_cosecha) and bool(item.group_id),
+                "document_status": statuses.get((item.farm_id, item.contractor)),
             }
             for item in files
         ],
@@ -415,6 +419,15 @@ def _dispatch(
             reviewed_at=now,
             sent_at=now if sent else None,
         )
+        if not trial and outcome.get("sent_contractors"):
+            remember_documents(
+                conn,
+                farm_id=batch.farm_id,
+                contractors=outcome["sent_contractors"],
+                start=start,
+                end=end,
+                sent_at=now,
+            )
         conn.commit()
         if sent:
             sent_farms += 1

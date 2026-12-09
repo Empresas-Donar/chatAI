@@ -19,7 +19,7 @@ from services.contractor_report_whapi import post_text
 log = logging.getLogger("contractor_report")
 
 
-def _documents(conn, batch: Outbound, start, end) -> list[tuple[str, bytes]]:
+def _documents(conn, batch: Outbound, start, end) -> list[tuple[str, str, bytes]]:
     documents = []
     with conn.cursor() as cur:
         for item in batch.files:
@@ -27,7 +27,8 @@ def _documents(conn, batch: Outbound, start, end) -> list[tuple[str, bytes]]:
             if rendered is None:
                 log.info("skip empty detalle farm=%s contractor=%s", item.farm_id, item.contractor)
                 continue
-            documents.append(rendered)
+            filename, content = rendered
+            documents.append((item.contractor, filename, content))
     return documents
 
 
@@ -69,6 +70,7 @@ def deliver_batch(
                 "group_id": None,
                 "message": None,
                 "files": 0,
+                "sent_contractors": [],
             }
     documents = _documents(conn, batch, start, end)
     if not documents:
@@ -78,6 +80,7 @@ def deliver_batch(
             "group_id": None,
             "message": None,
             "files": 0,
+            "sent_contractors": [],
         }
     status, _body = post_text(
         target,
@@ -94,9 +97,11 @@ def deliver_batch(
             "group_id": target,
             "message": batch.message,
             "files": 0,
+            "sent_contractors": [],
         }
     sent_files = 0
-    for filename, content in documents:
+    sent_contractors: list[str] = []
+    for contractor, filename, content in documents:
         status, _body = post_document(
             target,
             filename,
@@ -113,8 +118,10 @@ def deliver_batch(
                 "group_id": target,
                 "message": batch.message,
                 "files": sent_files,
+                "sent_contractors": sent_contractors,
             }
         sent_files += 1
+        sent_contractors.append(contractor)
         log.info("sent %s farm %s", filename, batch.farm_id)
     return {
         "sent": True,
@@ -122,6 +129,7 @@ def deliver_batch(
         "group_id": target,
         "message": batch.message,
         "files": sent_files,
+        "sent_contractors": sent_contractors,
     }
 
 

@@ -78,3 +78,20 @@ CREATE INDEX IF NOT EXISTS ix_intranet_reporte_envio_semana
 
 COMMENT ON TABLE intranet.reporte_envio IS
     'Historial del reporte semanal por contratista. No es la alerta de las 08:00.';
+
+CREATE TABLE IF NOT EXISTS intranet.reporte_huella (
+    id TEXT PRIMARY KEY,
+    alerta_id TEXT NOT NULL REFERENCES intranet.alerta (id),
+    id_campo TEXT NOT NULL,
+    contratista TEXT NOT NULL,
+    fecha_inicio DATE NOT NULL,
+    fecha_termino DATE NOT NULL,
+    huella TEXT NOT NULL,
+    enviado_en TIMESTAMP NOT NULL,
+    CONSTRAINT reporte_huella_semana_uk UNIQUE (
+        alerta_id, id_campo, contratista, fecha_inicio, fecha_termino
+    )
+);
+
+COMMENT ON TABLE intranet.reporte_huella IS
+    'Huella del último PDF enviado a los grupos, por contratista y semana.';

@@ -32,6 +32,8 @@ from services.contractor_report_alert import roster_files  # noqa: E402
 from services.contractor_report_alert import scheduled_range  # noqa: E402
 from services.contractor_report_alert import select_files  # noqa: E402
 from services.contractor_report_alert import personal_destination  # noqa: E402
+from services.contractor_report_alert import compose_document_fingerprint  # noqa: E402
+from services.contractor_report_alert import document_status  # noqa: E402
 from services.contractor_report_alert import trial_destination  # noqa: E402
 from services.contractor_report_pdf import pdf_filename  # noqa: E402
 from services.contractor_report_whapi import WhapiConfigError  # noqa: E402
@@ -223,6 +225,29 @@ def test_trial_destination_refuses_the_four_farm_groups():
     assert trial_destination(TRIAL_GROUP_ID, blocked) == TRIAL_GROUP_ID
     with pytest.raises(ValueError):
         trial_destination(TRIAL_GROUP_ID, blocked | {TRIAL_GROUP_ID})
+
+
+def test_document_fingerprint_changes_when_the_numbers_change():
+    same = compose_document_fingerprint("row-a", 10, 13000, 15000)
+    assert same == compose_document_fingerprint("row-a", 10, 13000, 15000)
+    assert same != compose_document_fingerprint("row-b", 10, 13000, 15000)
+    assert same != compose_document_fingerprint("row-a", 11, 13000, 15000)
+    assert same != compose_document_fingerprint("row-a", 10, 14000, 15000)
+    assert document_status(same, None) is None
+    assert document_status(None, same) is None
+    assert document_status(same, same) == "sin_cambios"
+    assert document_status(compose_document_fingerprint("row-b", 10, 0, 0), same) == "actualizado"
+    sql = SQL.read_text(encoding="utf-8")
+    assert "intranet.reporte_huella" in sql
+    assert "reporte_huella_semana_uk" in sql
+    assert "remember_documents" in JOB_CLI.read_text(encoding="utf-8")
+    import inspect
+
+    from controllers.reporte_contratistas_controller import _dispatch
+
+    dispatch = inspect.getsource(_dispatch)
+    assert "if not trial and outcome.get(\"sent_contractors\")" in dispatch
+    assert "remember_documents(" in dispatch
 
 
 def test_personal_destination_is_a_chilean_mobile():
@@ -436,6 +461,10 @@ def test_page_lives_inside_alertas_tarjas():
     assert 'id="rpt-confirm-phone"' in html
     assert "Tu WhatsApp" in html
     assert "donar.trialPhone" in script
+    assert "document_status" in script
+    assert "Actualizado" in script
+    assert "Sin cambios" in script
+    assert "actualizados" in script
     assert "56912345678" in script
     assert "No se va a enviar" in script
     assert "Enviar seleccionados" not in html

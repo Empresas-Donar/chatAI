@@ -135,6 +135,9 @@
       const without = group.items.filter(function (row) { return !row.will_send; }).length;
       const tarjas = group.items.reduce(function (sum, row) { return sum + (row.row_count || 0); }, 0);
       const capachos = group.items.reduce(function (sum, row) { return sum + (row.capachos || 0); }, 0);
+      const updates = group.items.filter(function (row) {
+        return row.document_status === 'actualizado';
+      }).length;
       const open = !!openFarms[group.farm_id];
       const farmRow = document.createElement('tr');
       farmRow.className = 'rpt-farm';
@@ -162,7 +165,8 @@
         (open ? '▾ ' : '▸ ') +
         group.name +
         ' · ' + marked + ' marcados · ' + without + ' no se envían · ' +
-        miles(tarjas) + ' tarjas · ' + miles(capachos) + ' capachos';
+        miles(tarjas) + ' tarjas · ' + miles(capachos) + ' capachos' +
+        (updates ? (' · ' + updates + (updates === 1 ? ' actualizado' : ' actualizados')) : '');
       toggle.addEventListener('click', function () {
         openFarms[group.farm_id] = !openFarms[group.farm_id];
         renderContractors(rows);
@@ -178,7 +182,14 @@
         tr.dataset.parent = group.farm_id;
         tr.hidden = !open;
         tr.appendChild(el('td', ''));
-        tr.appendChild(el('td', row.contractor));
+        const nameCell = el('td');
+        nameCell.appendChild(document.createTextNode(row.contractor));
+        if (row.document_status === 'actualizado' || row.document_status === 'sin_cambios') {
+          const badge = el('span', row.document_status === 'actualizado' ? 'Actualizado' : 'Sin cambios');
+          badge.className = row.document_status === 'actualizado' ? 'rpt-update' : 'rpt-same';
+          nameCell.appendChild(badge);
+        }
+        tr.appendChild(nameCell);
         tr.appendChild(el('td', miles(row.row_count)));
         tr.appendChild(el('td', row.capachos ? miles(row.capachos) : '—'));
         const cell = el('td');

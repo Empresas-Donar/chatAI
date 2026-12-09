@@ -382,6 +382,70 @@ def contratistas_en_periodo(cur, fecha_inicio, fecha_termino, empresa=None) -> l
     return names
 
 
+def document_totals(cur, fecha_inicio, fecha_termino, empresa=None) -> dict[str, tuple[int, int, int]]:
+    """Capachos, trato and piso per legal name. Piso counts once per person and day."""
+    predios = predios_for_empresa(empresa)
+    if not predios:
+        return {}
+    catalog = _intranet_names(cur)
+    totals: dict[str, list[int]] = {}
+    for source in predios:
+        tables = _source_tables(source)
+        cur.execute(
+            f"""
+            SELECT nombre,
+                   SUM(capachos)::int,
+                   COALESCE(SUM(trato), 0)::bigint,
+                   COALESCE(SUM(piso), 0)::bigint
+            FROM (
+              SELECT nombre, fecha, trabajador, rut,
+                     COUNT(*)::int AS capachos,
+                     COALESCE(SUM(precio), 0) AS trato,
+                     COALESCE(MAX(piso), 0) AS piso
+              FROM (
+                SELECT
+                  COALESCE(
+                    NULLIF(btrim(m.nombre), ''),
+                    NULLIF(btrim(c.contratistas), ''),
+                    NULLIF(btrim(e.contratista), '')
+                  ) AS nombre,
+                  COALESCE(e.fecha, e.fecha_y_hora::date) AS fecha,
+                  COALESCE(NULLIF(btrim(e.trabajador), ''), '') AS trabajador,
+                  COALESCE(NULLIF(btrim(e.rut_trabajador), ''), '') AS rut,
+                  e.precio_trato_aplicado AS precio,
+                  COALESCE(s.accion_piso, e.piso_aplicado) AS piso
+                FROM {tables["escaneo"]} e
+                LEFT JOIN {tables["salidas"]} s
+                  ON s.fecha = COALESCE(e.fecha, e.fecha_y_hora::date)
+                 AND s.id_qr = e.id_qr
+                 {tables["salida_sql"]}
+                LEFT JOIN {tables["contratistas"]} c
+                  ON c.id_contratista = e.id_contratista
+                LEFT JOIN intranet.contratistas m
+                  ON m.id_intranet = c.id_intranet_contratistas
+                WHERE COALESCE(e.fecha, e.fecha_y_hora::date) BETWEEN %s AND %s
+                {tables["campo_sql"]}
+              ) scans
+              WHERE nombre IS NOT NULL AND length(btrim(nombre)) >= 3
+              GROUP BY nombre, fecha, trabajador, rut
+            ) days
+            GROUP BY nombre
+            """,
+            (fecha_inicio, fecha_termino),
+        )
+        for name, capachos, trato, piso in cur.fetchall():
+            legal = _label_as_legal(name, catalog)
+            slot = totals.setdefault(legal, [0, 0, 0])
+            slot[0] += int(capachos or 0)
+            slot[1] += int(trato or 0)
+            slot[2] += int(piso or 0)
+    return {
+        name: (capachos, trato, piso)
+        for name, (capachos, trato, piso) in totals.items()
+        if capachos or trato or piso
+    }
+
+
 def capachos_por_contratista(cur, fecha_inicio, fecha_termino, empresa=None) -> dict[str, int]:
     """Capachos in the week, keyed by the same legal name as contratistas_en_periodo.
 

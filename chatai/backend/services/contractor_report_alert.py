@@ -7,6 +7,7 @@ Costo Empresa stays inside the existing detalle PDF.
 
 from __future__ import annotations
 
+import hashlib
 import unicodedata
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
@@ -276,6 +277,33 @@ def message_for_farm(saved: str | None, farm_name: str | None) -> str:
         return text
     name = (farm_name or "").strip() or "el campo"
     return text.replace("{campo}", name)
+
+
+def compose_document_fingerprint(
+    tarja_body: str,
+    capachos: int,
+    trato: int,
+    piso: int,
+) -> str:
+    """Hash of the numbers the PDF shows. Same inputs always give the same hash."""
+    text = "\n".join(
+        [
+            tarja_body or "",
+            f"capachos|{int(capachos)}",
+            f"trato|{int(trato)}",
+            f"piso|{int(piso)}",
+        ]
+    )
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def document_status(current: str | None, previous: str | None) -> str | None:
+    """None until a group send exists. Then sin_cambios or actualizado."""
+    if not previous or not current:
+        return None
+    if current == previous:
+        return "sin_cambios"
+    return "actualizado"
 
 
 def trial_destination(group_id: str | None, blocked: set[str] | None = None) -> str:
