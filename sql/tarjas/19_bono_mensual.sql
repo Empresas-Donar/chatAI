@@ -8,9 +8,9 @@
 -- labor = 'Bono mensual' -> resuelve id_labor='6.10' vía el trigger existente
 -- trg_set_id_labor (05_trigger_id_labor.sql), matchea por nombre de labor.
 --
--- mes se normaliza siempre al día 1 del mes (evita duplicados por distinto
--- día-de-mes en la misma UNIQUE(trabajador, mes)); en tarjas_pagos.fecha se
--- exporta como el último día del mes.
+-- Varios bonos del mismo trabajador en el mismo mes se aceptan
+-- (49_bono_varios_por_mes.sql). La fecha del pago es el día que ingresa
+-- el usuario (51_bono_fecha_usuario.sql).
 -- =============================================================================
 
 CREATE TABLE IF NOT EXISTS appsheet.tarjas_bono_mensual (
@@ -25,8 +25,7 @@ CREATE TABLE IF NOT EXISTS appsheet.tarjas_bono_mensual (
     monto             NUMERIC NOT NULL,
     estado            TEXT NOT NULL DEFAULT 'Pendiente',
     id_resumen_pagos  TEXT,
-    created_at        TIMESTAMP NOT NULL DEFAULT now(),
-    CONSTRAINT uq_tarjas_bono_mensual_trabajador_mes UNIQUE (trabajador, mes)
+    created_at        TIMESTAMP NOT NULL DEFAULT now()
 );
 
 -- -----------------------------------------------------------------------------
