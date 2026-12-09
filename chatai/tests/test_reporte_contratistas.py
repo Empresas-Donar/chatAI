@@ -13,6 +13,7 @@ from services.contractor_report_alert import ALERT_ID  # noqa: E402
 from services.contractor_report_alert import DEFAULT_MESSAGE  # noqa: E402
 from services.contractor_report_alert import FARM_GROUP_IDS  # noqa: E402
 from services.contractor_report_alert import TRIAL_GROUP_ID  # noqa: E402
+from services.contractor_report_alert import TrialPhoneError  # noqa: E402
 from services.contractor_report_alert import ContractorFile  # noqa: E402
 from services.contractor_report_alert import Farm  # noqa: E402
 from services.contractor_report_alert import apply_cosecha  # noqa: E402
@@ -30,6 +31,7 @@ from services.contractor_report_alert import preserve_message  # noqa: E402
 from services.contractor_report_alert import roster_files  # noqa: E402
 from services.contractor_report_alert import scheduled_range  # noqa: E402
 from services.contractor_report_alert import select_files  # noqa: E402
+from services.contractor_report_alert import personal_destination  # noqa: E402
 from services.contractor_report_alert import trial_destination  # noqa: E402
 from services.contractor_report_pdf import pdf_filename  # noqa: E402
 from services.contractor_report_whapi import WhapiConfigError  # noqa: E402
@@ -221,6 +223,16 @@ def test_trial_destination_refuses_the_four_farm_groups():
     assert trial_destination(TRIAL_GROUP_ID, blocked) == TRIAL_GROUP_ID
     with pytest.raises(ValueError):
         trial_destination(TRIAL_GROUP_ID, blocked | {TRIAL_GROUP_ID})
+
+
+def test_personal_destination_is_a_chilean_mobile():
+    blocked = set(FARM_GROUP_IDS)
+    assert personal_destination("9 8765 4321", blocked) == "56987654321"
+    assert personal_destination("+56 9 8765 4321", blocked) == "56987654321"
+    assert personal_destination("0056987654321", blocked) == "56987654321"
+    for group_id in list(FARM_GROUP_IDS) + [TRIAL_GROUP_ID, "56287654321", ""]:
+        with pytest.raises(TrialPhoneError):
+            personal_destination(group_id, blocked)
 
 
 def test_trial_plan_never_uses_a_farm_group():
@@ -421,7 +433,10 @@ def test_page_lives_inside_alertas_tarjas():
     assert 'id="rpt-from"' not in html
     assert "reporte_contratistas.js" in html
     assert "/utilidades/reporte-contratistas" not in nav
-    assert "Alerta Fallos Automatizacion" in script
+    assert 'id="rpt-confirm-phone"' in html
+    assert "Tu WhatsApp" in html
+    assert "donar.trialPhone" in script
+    assert "56912345678" in script
     assert "No se va a enviar" in script
     assert "Enviar seleccionados" not in html
     assert 'id="rpt-send"' in html
@@ -453,6 +468,74 @@ def test_document_helper_refuses_farm_groups_without_http(monkeypatch):
                 blocked=blocked,
                 client=sink,
             )
+
+
+def test_personal_phone_posts_digits_and_a_group_does_not(monkeypatch):
+    monkeypatch.setenv("WHAPI_URL", "https://example.invalid")
+    monkeypatch.setenv("WHAPI_TOKEN", "test-token-not-real")
+    seen = {}
+
+    class Sink:
+        def post(self, endpoint, headers=None, json=None):
+            seen["endpoint"] = endpoint
+            seen["to"] = json["to"]
+
+            class Response:
+                status_code = 200
+                text = ""
+
+            return Response()
+
+    status, _body = post_text(
+        "+56 9 8765 4321",
+        "hola",
+        personal=True,
+        blocked=set(FARM_GROUP_IDS),
+        client=Sink(),
+    )
+    assert status == 200
+    assert seen["to"] == "56987654321"
+    assert seen["endpoint"].endswith("/messages/text")
+    assert "test-token-not-real" not in seen["endpoint"]
+
+    class Boom:
+        def post(self, *args, **kwargs):
+            raise AssertionError("http")
+
+    for raw in (TRIAL_GROUP_ID, "120363215306582641@g.us", "56287654321", ""):
+        with pytest.raises(TrialPhoneError):
+            post_text(raw, "hola", personal=True, blocked=set(FARM_GROUP_IDS), client=Boom())
+        with pytest.raises(TrialPhoneError):
+            post_document(
+                raw,
+                "AGROSERVICIOS C Y G SPA (ZUÑIGA).pdf",
+                b"%PDF",
+                personal=True,
+                blocked=set(FARM_GROUP_IDS),
+                client=Boom(),
+            )
+    with pytest.raises(ValueError):
+        post_text(
+            "56987654321",
+            "hola",
+            allow_farms=False,
+            blocked=set(FARM_GROUP_IDS),
+            client=Boom(),
+        )
+
+
+def test_trial_route_uses_the_phone_and_the_farm_route_does_not():
+    import inspect
+
+    from controllers.reporte_contratistas_controller import send_reporte_contratistas
+    from controllers.reporte_contratistas_controller import trial_reporte_contratistas
+    from controllers.reporte_contratistas_controller import _dispatch
+
+    assert "phone=body.phone" in inspect.getsource(trial_reporte_contratistas)
+    assert "phone" not in inspect.getsource(send_reporte_contratistas)
+    dispatch = inspect.getsource(_dispatch)
+    assert "if not trial:" in dispatch
+    assert "phone = None" in dispatch
 
 
 def test_missing_token_does_not_post(monkeypatch):

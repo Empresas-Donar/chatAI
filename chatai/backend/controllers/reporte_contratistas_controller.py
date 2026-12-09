@@ -10,8 +10,8 @@ Routes:
   POST /api/utilidades/reporte-contratistas/send
   POST /api/utilidades/reporte-contratistas/trial
 
-The trial route posts only to the failure group. The send route posts to
-farm groups and is not called from tests or from local development.
+The trial route posts to one Chilean mobile, or to the failure group when
+no phone is sent. The send route posts to farm groups and ignores any phone.
 """
 
 from __future__ import annotations
@@ -33,6 +33,7 @@ from services.contractor_report_alert import DEFAULT_MESSAGE
 from services.contractor_report_alert import FARM_GROUP_IDS
 from services.contractor_report_alert import REASON_NO_GROUP
 from services.contractor_report_alert import TRIAL_GROUP_ID
+from services.contractor_report_alert import TrialPhoneError
 from services.contractor_report_alert import apply_cosecha
 from services.contractor_report_alert import roster_files
 from services.contractor_report_alert import format_hhmm
@@ -104,6 +105,7 @@ class SendIn(BaseModel):
     contractors: list[ContractorPick] | None = None
     send_weekday: int | None = None
     days_before: int | None = None
+    phone: str | None = None
 
 
 def _now() -> datetime:
@@ -147,6 +149,15 @@ def _run(fn):
     except LookupError:
         conn.rollback()
         raise HTTPException(status_code=404, detail="La alerta no está creada")
+    except TrialPhoneError:
+        conn.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "Escribe un celular chileno, por ejemplo 56912345678. "
+                "La prueba no va a un grupo."
+            ),
+        )
     except ValueError:
         conn.rollback()
         raise HTTPException(
@@ -282,7 +293,18 @@ def _contractor_label(batch) -> str:
     return text
 
 
-def _dispatch(conn, *, start, end, mode: str, selected, trial: bool) -> dict:
+def _dispatch(
+    conn,
+    *,
+    start,
+    end,
+    mode: str,
+    selected,
+    trial: bool,
+    phone: str | None = None,
+) -> dict:
+    if not trial:
+        phone = None
     settings = load_settings(conn)
     if settings is None:
         raise HTTPException(status_code=404, detail="La alerta no está creada")
@@ -305,7 +327,7 @@ def _dispatch(conn, *, start, end, mode: str, selected, trial: bool) -> dict:
         selected=selected,
     )
     try:
-        guard_before_send(batches, trial=trial, blocked=blocked)
+        guard_before_send(batches, trial=trial, blocked=blocked, phone=phone)
     except WhapiConfigError:
         raise
     except ValueError:
@@ -352,8 +374,18 @@ def _dispatch(conn, *, start, end, mode: str, selected, trial: bool) -> dict:
                 conn.commit()
                 continue
         try:
-            outcome = deliver_batch(conn, batch, trial=trial, blocked=blocked, start=start, end=end)
+            outcome = deliver_batch(
+                conn,
+                batch,
+                trial=trial,
+                blocked=blocked,
+                start=start,
+                end=end,
+                phone=phone,
+            )
         except WhapiConfigError:
+            raise
+        except TrialPhoneError:
             raise
         except ValueError:
             raise HTTPException(
@@ -473,7 +505,7 @@ async def send_reporte_contratistas(body: SendIn, _admin=Depends(require_utilida
 
 @router.post("/api/utilidades/reporte-contratistas/trial")
 async def trial_reporte_contratistas(body: SendIn, _admin=Depends(require_utilidades)):
-    """Marked PDFs only, and only to the trial group."""
+    """Marked PDFs only, to the typed phone or the trial group."""
     selected = _picks(body)
     if selected is not None and not selected:
         raise HTTPException(status_code=422, detail="Elige al menos un contratista")
@@ -492,6 +524,7 @@ async def trial_reporte_contratistas(body: SendIn, _admin=Depends(require_utilid
             mode="trial",
             selected=selected,
             trial=True,
+            phone=body.phone,
         )
 
     return _run(write)

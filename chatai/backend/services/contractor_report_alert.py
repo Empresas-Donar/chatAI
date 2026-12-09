@@ -47,6 +47,10 @@ class DateInputError(ValueError):
     """A date string was not DD/MM/YYYY or YYYY-MM-DD."""
 
 
+class TrialPhoneError(ValueError):
+    """The trial target is not a personal Chilean mobile."""
+
+
 @dataclass(frozen=True)
 class Farm:
     farm_id: str
@@ -283,6 +287,32 @@ def trial_destination(group_id: str | None, blocked: set[str] | None = None) -> 
     if target != TRIAL_GROUP_ID or target in banned:
         raise ValueError("trial send only goes to the test group")
     return target
+
+
+def _banned_ids(blocked: set[str] | None) -> set[str]:
+    banned = set(FARM_GROUP_IDS)
+    if blocked:
+        banned.update(item.strip() for item in blocked if item and item.strip())
+    return banned
+
+
+def personal_destination(phone: str | None, blocked: set[str] | None = None) -> str:
+    """Chilean mobile for a trial send. Digits only, no plus. Groups are refused."""
+    raw = phone or ""
+    if "@" in raw or "g.us" in raw.lower():
+        raise TrialPhoneError("trial phone cannot be a group")
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) == 9 and digits.startswith("9"):
+        digits = "56" + digits
+    if len(digits) != 11 or not digits.startswith("569"):
+        raise TrialPhoneError("trial phone must be a Chilean mobile")
+    for item in _banned_ids(blocked):
+        bare = item.split("@", 1)[0]
+        if digits == item or digits == bare:
+            raise TrialPhoneError("trial phone cannot be a group")
+    return digits
 
 
 def match_farm(empresa: str | None, farms: list[Farm]) -> Farm | None:

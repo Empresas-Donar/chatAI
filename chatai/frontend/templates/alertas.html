@@ -180,7 +180,7 @@
     <button type="button" class="btn btn-primary" id="rpt-save" disabled>Guardar</button>
     <button type="button" class="btn btn-secondary" id="rpt-refresh" disabled>Actualizar</button>
     <button type="button" class="btn btn-danger" id="rpt-send" disabled>Enviar marcados</button>
-    <button type="button" class="btn btn-secondary" id="rpt-trial" disabled>Probar en grupo de fallos</button>
+    <button type="button" class="btn btn-secondary" id="rpt-trial" disabled>Enviar prueba</button>
     <p id="rpt-status" class="rpt-status">Cargando…</p>
   </div>
 
@@ -206,6 +206,12 @@
     <div class="rpt-modal-card">
       <h2 id="rpt-confirm-title">Vas a enviar mensajes de WhatsApp</h2>
       <p class="rpt-modal-where" id="rpt-confirm-where"></p>
+      <label class="rpt-modal-phone" id="rpt-confirm-phone-wrap" hidden>
+        Tu WhatsApp
+        <input id="rpt-confirm-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="56912345678" maxlength="22">
+        <span class="rpt-modal-phone-hint">Celular chileno, por ejemplo 56912345678.</span>
+        <span class="rpt-modal-phone-error" id="rpt-confirm-phone-error" hidden></span>
+      </label>
       <ul class="rpt-modal-list" id="rpt-confirm-list"></ul>
       <p class="rpt-modal-warn" id="rpt-confirm-warn">Esto escribe en WhatsApp. Revisa la lista antes de continuar.</p>
       <div class="rpt-modal-actions">
@@ -522,6 +528,40 @@
 }
 .rpt-modal-card h2 { margin: 0 0 8px; font-size: 18px; }
 .rpt-modal-where { margin: 0 0 12px; line-height: 1.45; }
+.rpt-modal-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.rpt-modal-phone[hidden] { display: none; }
+.rpt-modal-phone input {
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+}
+.rpt-modal-phone-hint,
+.rpt-modal-phone-error {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.rpt-modal-phone-hint { color: var(--text-muted); }
+.rpt-modal-phone-error { color: #9b2c2c; font-weight: 600; }
+.rpt-modal-phone-error[hidden] { display: none; }
 .rpt-modal-list {
   margin: 0 0 12px;
   padding: 0;

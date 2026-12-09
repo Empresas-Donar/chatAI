@@ -10,6 +10,7 @@ from services.contractor_report_alert import REASON_NO_ROWS
 from services.contractor_report_alert import TRIAL_GROUP_ID
 from services.contractor_report_alert import Outbound
 from services.contractor_report_alert import accepted
+from services.contractor_report_alert import personal_destination
 from services.contractor_report_alert import trial_destination
 from services.contractor_report_pdf import render_detalle_pdf
 from services.contractor_report_whapi import post_document
@@ -30,8 +31,19 @@ def _documents(conn, batch: Outbound, start, end) -> list[tuple[str, bytes]]:
     return documents
 
 
-def deliver_batch(conn, batch: Outbound, *, trial: bool, blocked: set[str], start, end) -> dict:
-    """Render after the destination check. A trial batch cannot leave the trial group."""
+def deliver_batch(
+    conn,
+    batch: Outbound,
+    *,
+    trial: bool,
+    blocked: set[str],
+    start,
+    end,
+    phone: str | None = None,
+) -> dict:
+    """Render after the destination check. A trial goes to one phone or the test group."""
+    if not trial:
+        phone = None
     if not batch.send:
         return {
             "sent": False,
@@ -40,7 +52,11 @@ def deliver_batch(conn, batch: Outbound, *, trial: bool, blocked: set[str], star
             "message": None,
             "files": 0,
         }
-    if trial:
+    personal = False
+    if trial and (phone or "").strip():
+        target = personal_destination(phone, blocked)
+        personal = True
+    elif trial:
         target = trial_destination(TRIAL_GROUP_ID, blocked)
         if (batch.group_id or "").strip() != target:
             raise ValueError("trial send only goes to the test group")
@@ -68,6 +84,7 @@ def deliver_batch(conn, batch: Outbound, *, trial: bool, blocked: set[str], star
         batch.message or "",
         allow_farms=not trial,
         blocked=blocked,
+        personal=personal,
     )
     if not accepted(status):
         log.error("whapi text status %s farm %s", status, batch.farm_id)
@@ -86,6 +103,7 @@ def deliver_batch(conn, batch: Outbound, *, trial: bool, blocked: set[str], star
             content,
             allow_farms=not trial,
             blocked=blocked,
+            personal=personal,
         )
         if not accepted(status):
             log.error("whapi document status %s farm %s file %s", status, batch.farm_id, filename)
@@ -107,11 +125,21 @@ def deliver_batch(conn, batch: Outbound, *, trial: bool, blocked: set[str], star
     }
 
 
-def guard_before_send(batches: list[Outbound], *, trial: bool, blocked: set[str]) -> None:
+def guard_before_send(
+    batches: list[Outbound],
+    *,
+    trial: bool,
+    blocked: set[str],
+    phone: str | None = None,
+) -> None:
     """Refuse a bad trial target and a missing token before any PDF or HTTP call."""
+    if not trial:
+        phone = None
     if not any(batch.send for batch in batches):
         return
-    if trial:
+    if trial and (phone or "").strip():
+        personal_destination(phone, blocked)
+    elif trial:
         trial_destination(TRIAL_GROUP_ID, blocked)
     from services.contractor_report_whapi import require_config
 

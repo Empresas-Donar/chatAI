@@ -7,6 +7,7 @@ import os
 
 import httpx
 
+from services.contractor_report_alert import personal_destination
 from services.contractor_report_alert import trial_destination
 
 
@@ -53,10 +54,13 @@ def post_text(
     *,
     allow_farms: bool = False,
     blocked: set[str] | None = None,
+    personal: bool = False,
     client: httpx.Client | None = None,
 ) -> tuple[int, str]:
-    """POST /messages/text. allow_farms is false for the trial send."""
-    if not allow_farms:
+    """POST /messages/text. A trial is either the test group or one personal phone."""
+    if personal:
+        to = personal_destination(to, blocked)
+    elif not allow_farms:
         trial_destination(to, blocked)
     url, token = require_config()
     return _post(f"{url}/messages/text", {"to": to, "body": body}, token, client, 30)
@@ -69,10 +73,13 @@ def post_document(
     *,
     allow_farms: bool = False,
     blocked: set[str] | None = None,
+    personal: bool = False,
     client: httpx.Client | None = None,
 ) -> tuple[int, str]:
     """POST /messages/document. media is a PDF data URI. The body is not logged."""
-    if not allow_farms:
+    if personal:
+        to = personal_destination(to, blocked)
+    elif not allow_farms:
         trial_destination(to, blocked)
     url, token = require_config()
     encoded = base64.b64encode(content).decode("ascii")

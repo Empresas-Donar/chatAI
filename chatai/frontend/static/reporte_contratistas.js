@@ -25,7 +25,7 @@
   const trialBtn = document.getElementById('rpt-trial');
 
   let busy = false;
-  let trialName = 'Alerta Fallos Automatizacion';
+  const phoneKey = 'donar.trialPhone';
   const openFarms = {};
   const unmarked = {};
   let lastRows = [];
@@ -36,6 +36,9 @@
   const confirmOk = document.getElementById('rpt-confirm-ok');
   const confirmCancel = document.getElementById('rpt-confirm-cancel');
   const confirmWarn = document.getElementById('rpt-confirm-warn');
+  const phoneWrap = document.getElementById('rpt-confirm-phone-wrap');
+  const phoneInput = document.getElementById('rpt-confirm-phone');
+  const phoneError = document.getElementById('rpt-confirm-phone-error');
   const onlyDataEl = document.getElementById('rpt-only-data');
 
   function showError(text) {
@@ -248,7 +251,6 @@
         ? ('Desde ' + data.start_date_ui + ' hasta ' + data.end_date_ui)
         : '';
     }
-    trialName = data.trial_group_name || trialName;
     messageEl.value = data.message || '';
     if (switchEl) switchEl.hidden = false;
     settingsEl.hidden = false;
@@ -367,6 +369,44 @@
     if (query) load(query);
   });
 
+  function savedPhone() {
+    try {
+      return localStorage.getItem(phoneKey) || '';
+    } catch (err) {
+      return '';
+    }
+  }
+
+  function rememberPhone(phone) {
+    try {
+      localStorage.setItem(phoneKey, phone);
+    } catch (err) {
+      /* private mode */
+    }
+  }
+
+  function trialPhone(raw) {
+    const text = String(raw || '');
+    if (text.indexOf('@') !== -1 || text.toLowerCase().indexOf('g.us') !== -1) return '';
+    let digits = text.replace(/\D/g, '');
+    if (digits.indexOf('00') === 0) digits = digits.slice(2);
+    if (digits.length === 9 && digits.charAt(0) === '9') digits = '56' + digits;
+    if (digits.length !== 11 || digits.slice(0, 3) !== '569') return '';
+    return digits;
+  }
+
+  function showPhoneError(text) {
+    if (!phoneError) return;
+    phoneError.hidden = !text;
+    phoneError.textContent = text || '';
+  }
+
+  function trialWhere() {
+    const phone = phoneInput ? trialPhone(phoneInput.value) : '';
+    const who = phone || 'tu teléfono';
+    return 'Destino: ' + who + '. Es un WhatsApp real. No llega a los grupos de los campos.';
+  }
+
   function confirmSend(mode, picks) {
     if (!confirmEl || !confirmOk || !confirmCancel || !confirmWarn) return Promise.resolve(false);
     if (confirmEl.parentElement !== document.body) document.body.appendChild(confirmEl);
@@ -374,13 +414,18 @@
     confirmTitle.textContent = trial
       ? 'Confirma el envío de prueba'
       : 'Confirma el envío a los grupos';
-    confirmWhere.textContent = trial
-      ? 'Destino: ' + trialName + '. Es un WhatsApp real. No llega a los grupos de los campos.'
-      : 'Destino: los grupos de WhatsApp de los campos. Es producción. No se puede deshacer.';
     confirmWarn.textContent = trial
       ? 'Alerta: la prueba también manda mensajes. Revisa la lista antes de continuar.'
       : 'Alerta: estos mensajes llegan a los grupos de producción. Revisa la lista antes de continuar.';
     confirmOk.textContent = trial ? 'Enviar prueba' : 'Enviar a los grupos';
+    if (phoneWrap) phoneWrap.hidden = !trial;
+    showPhoneError('');
+    if (trial && phoneInput) {
+      phoneInput.value = savedPhone();
+      confirmWhere.textContent = trialWhere();
+    } else {
+      confirmWhere.textContent = 'Destino: los grupos de WhatsApp de los campos. Es producción. No se puede deshacer.';
+    }
     confirmList.replaceChildren();
     picks.forEach(function (pick) {
       const li = document.createElement('li');
@@ -389,7 +434,8 @@
       confirmList.appendChild(li);
     });
     confirmEl.hidden = false;
-    confirmCancel.focus();
+    if (trial && phoneInput) phoneInput.focus();
+    else confirmCancel.focus();
     return new Promise(function (resolve) {
       function finish(answer) {
         confirmEl.hidden = true;
@@ -397,9 +443,28 @@
         confirmCancel.removeEventListener('click', onCancel);
         confirmEl.removeEventListener('click', onBackdrop);
         document.removeEventListener('keydown', onKey);
+        if (phoneInput) {
+          phoneInput.removeEventListener('input', onPhone);
+          phoneInput.removeEventListener('keydown', onPhoneKey);
+        }
         resolve(answer);
       }
-      function onOk() { finish(true); }
+      function onOk() {
+        if (!trial) {
+          finish(true);
+          return;
+        }
+        const phone = trialPhone(phoneInput ? phoneInput.value : '');
+        if (!phone) {
+          showPhoneError('Escribe un celular chileno, por ejemplo 56912345678.');
+          if (phoneInput) phoneInput.focus();
+          return;
+        }
+        rememberPhone(phone);
+        if (phoneInput) phoneInput.value = phone;
+        confirmWhere.textContent = trialWhere();
+        finish(phone);
+      }
       function onCancel() { finish(false); }
       function onBackdrop(event) {
         if (event.target === confirmEl) finish(false);
@@ -407,10 +472,24 @@
       function onKey(event) {
         if (event.key === 'Escape') finish(false);
       }
+      function onPhone() {
+        showPhoneError('');
+        confirmWhere.textContent = trialWhere();
+      }
+      function onPhoneKey(event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          onOk();
+        }
+      }
       confirmOk.addEventListener('click', onOk);
       confirmCancel.addEventListener('click', onCancel);
       confirmEl.addEventListener('click', onBackdrop);
       document.addEventListener('keydown', onKey);
+      if (phoneInput) {
+        phoneInput.addEventListener('input', onPhone);
+        phoneInput.addEventListener('keydown', onPhoneKey);
+      }
     });
   }
 
@@ -431,7 +510,7 @@
           contractors: (picks || []).map(function (pick) {
             return { farm_id: pick.farm_id, contractor: pick.contractor };
           }),
-        })),
+        }, mode === 'trial' ? { phone: accepted } : {})),
       });
       if (!res.ok) {
         showError(await readError(res));
