@@ -7,14 +7,14 @@
 # (gestion@empresasdonar.cl), same account that owns harvest-quality-hourly:
 #   project integraciones-484915
 #   location southamerica-east1
-#   schedule: 30 11 * * 3
+#   schedule: 0,30 * * * *
 #   time zone: America/Santiago
 # It calls the Cloud Run Job alerta-reporte-contratistas in
 # southamerica-west1 the same way alerta-tarjas-registro is called
 # (POST the job :run URI with the runtime service account).
 # This script cannot create that schedule. A missing scheduler does not
-# fail the deploy. The stored send time defaults to 11:30; if an admin
-# changes it, the schedule above has to be updated by hand to match.
+# fail the deploy. The job reads the saved weekday and time and sends
+# only when this half-hour check falls inside that minute.
 set -euo pipefail
 
 PROJECT=integraciones-484915

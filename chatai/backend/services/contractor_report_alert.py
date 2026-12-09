@@ -24,7 +24,7 @@ DEFAULT_MESSAGE = (
 )
 DEFAULT_SEND_TIME = "11:30"
 TRIAL_GROUP_ID = "120363430827455202@g.us"
-SEND_WINDOW = timedelta(minutes=20)
+SEND_WINDOW = timedelta(minutes=30)
 
 # Seeded production groups. The trial path refuses every one of these.
 FARM_GROUP_IDS = frozenset(
@@ -225,7 +225,11 @@ def due_on_send_day(
     send_weekday: int = DEFAULT_SEND_WEEKDAY,
     window: timedelta = SEND_WINDOW,
 ) -> bool:
-    """True only on the saved weekday, from the stored minute through the window."""
+    """True on the saved weekday, from the stored minute until the next half hour.
+
+    Cloud Scheduler wakes the job at :00 and :30. Any saved minute falls
+    inside exactly one of those checks.
+    """
     if today.weekday() != int(send_weekday):
         return False
     start = datetime.combine(today, stored.replace(second=0, microsecond=0))

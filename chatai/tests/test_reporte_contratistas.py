@@ -132,10 +132,17 @@ def test_sentence_uses_the_coming_send_day_and_excludes_it():
 def test_wednesday_window_follows_the_stored_time():
     stored = parse_hhmm("11:30")
     assert due_on_wednesday(date(2026, 12, 9), time(11, 30), stored)
-    assert due_on_wednesday(date(2026, 12, 9), time(11, 49), stored)
+    assert due_on_wednesday(date(2026, 12, 9), time(11, 59), stored)
+    assert not due_on_wednesday(date(2026, 12, 9), time(12, 0), stored)
     assert not due_on_wednesday(date(2026, 12, 9), time(11, 29), stored)
     assert not due_on_wednesday(date(2026, 12, 9), time(8, 0), stored)
     assert not due_on_wednesday(date(2026, 12, 8), time(11, 30), stored)
+    early = parse_hhmm("11:10")
+    assert due_on_wednesday(date(2026, 12, 9), time(11, 30), early)
+    assert not due_on_wednesday(date(2026, 12, 9), time(12, 0), early)
+    late = parse_hhmm("11:40")
+    assert not due_on_wednesday(date(2026, 12, 9), time(11, 30), late)
+    assert due_on_wednesday(date(2026, 12, 9), time(12, 0), late)
 
 
 def test_catalog_contractor_without_tarjas_is_listed_and_not_sent():
