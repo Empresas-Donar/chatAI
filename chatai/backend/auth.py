@@ -129,6 +129,12 @@ def get_user_role(email: str) -> str:
         return "user"
 
 
+def is_donar_email(email: str | None) -> bool:
+    """True for a mailbox at empresasdonar.cl. Subdomains do not match."""
+    local, sep, domain = (email or "").strip().lower().partition("@")
+    return bool(local) and sep == "@" and domain == "empresasdonar.cl"
+
+
 def require_admin(request: Request):
     """FastAPI dependency — raises 403 if user is not an admin."""
     user = get_current_user(request)
@@ -140,6 +146,18 @@ def require_admin(request: Request):
             status_code=403, detail="Acceso restringido a administradores"
         )
     return user
+
+
+def require_utilidades(request: Request):
+    """Utilidades is open to every @empresasdonar.cl session, and to admins."""
+    user = get_current_user(request)
+    if not user:
+        raise _LoginRedirect(request.url.path)
+    if get_user_role(user) == "admin" or is_donar_email(user):
+        return user
+    raise HTTPException(
+        status_code=403, detail="Acceso restringido a cuentas @empresasdonar.cl"
+    )
 
 
 class _LoginRedirect(Exception):

@@ -289,7 +289,11 @@
   }
 
   activeEl.addEventListener('change', function () {
-    setActive(activeEl.checked);
+    const wanted = activeEl.checked;
+    setActive(wanted);
+    saveSettings().then(function (saved) {
+      if (!saved) setActive(!wanted);
+    });
   });
 
   function sampleFarm() {
@@ -303,7 +307,7 @@
 
   messageEl.addEventListener('input', renderMessagePreview);
 
-  saveBtn.addEventListener('click', async function () {
+  async function saveSettings() {
     lock(true);
     setStatus('Guardando…');
     showError('');
@@ -322,13 +326,18 @@
       if (!res.ok) {
         showError(await readError(res));
         setStatus('');
-        return;
+        return false;
       }
       applyView(await res.json());
       setStatus('Guardado');
+      return true;
     } finally {
       lock(false);
     }
+  }
+
+  saveBtn.addEventListener('click', function () {
+    saveSettings();
   });
 
   function ruleQuery() {

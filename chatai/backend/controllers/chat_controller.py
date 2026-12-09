@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
-from auth import require_admin
+from auth import require_utilidades
 
 from google import genai
 from google.genai import types
@@ -1443,17 +1443,17 @@ async def clear_history(request: Request):
 
 
 @router.get("/prompt-editor", response_class=HTMLResponse)
-async def prompt_editor_page(request: Request, _admin=Depends(require_admin)):
+async def prompt_editor_page(request: Request, _admin=Depends(require_utilidades)):
     return _templates.TemplateResponse(request, "prompt_editor.html")
 
 
 @router.get("/prompt")
-async def get_prompt(_admin=Depends(require_admin)):
+async def get_prompt(_admin=Depends(require_utilidades)):
     return JSONResponse({"prompt": _SYSTEM})
 
 
 @router.post("/prompt")
-async def update_prompt(request: Request, _admin=Depends(require_admin)):
+async def update_prompt(request: Request, _admin=Depends(require_utilidades)):
     from fastapi import HTTPException
 
     body = await request.json()

@@ -25,7 +25,7 @@ from fastapi.templating import Jinja2Templates
 from psycopg2 import errors
 from pydantic import BaseModel
 
-from auth import require_admin, require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 
 logger = logging.getLogger("controllers.contratistas")
@@ -165,7 +165,7 @@ def _new_id(cur) -> str:
 
 
 @router.get("/utilidades/contratistas", response_class=HTMLResponse)
-async def contratistas_page(request: Request, _admin=Depends(require_admin)):
+async def contratistas_page(request: Request, _admin=Depends(require_utilidades)):
     return _templates.TemplateResponse(request, "contratistas.html")
 
 
@@ -175,7 +175,7 @@ def _fetch_one(cur, contratista_id: str) -> dict:
 
 
 @router.get("/api/contratistas")
-async def list_contratistas(_admin=Depends(require_admin)):
+async def list_contratistas(_admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -191,7 +191,7 @@ async def list_contratistas(_admin=Depends(require_admin)):
 
 
 @router.post("/api/contratistas", status_code=201)
-async def create_contratista(body: ContratistaIn, _admin=Depends(require_admin)):
+async def create_contratista(body: ContratistaIn, _admin=Depends(require_utilidades)):
     nombre, corto, rut, activo = _fields(body)
     conn = _connect()
     try:
@@ -220,7 +220,7 @@ async def create_contratista(body: ContratistaIn, _admin=Depends(require_admin))
 
 @router.patch("/api/contratistas/{contratista_id}")
 async def update_contratista(
-    contratista_id: str, body: ContratistaIn, _admin=Depends(require_admin)
+    contratista_id: str, body: ContratistaIn, _admin=Depends(require_utilidades)
 ):
     nombre, corto, rut, activo = _fields(body)
     conn = _connect()
@@ -254,7 +254,7 @@ async def update_contratista(
 
 
 @router.delete("/api/contratistas/{contratista_id}")
-async def delete_contratista(contratista_id: str, _admin=Depends(require_admin)):
+async def delete_contratista(contratista_id: str, _admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:

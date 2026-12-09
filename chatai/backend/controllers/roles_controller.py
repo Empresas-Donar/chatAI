@@ -25,7 +25,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from auth import require_auth, require_admin
+from auth import require_admin, require_auth, require_utilidades
 from db import get_connection
 
 logger = logging.getLogger("controllers.roles")
@@ -75,7 +75,7 @@ class RoleIn(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.get("/utilidades/roles", response_class=HTMLResponse)
-async def roles_page(request: Request, _admin=Depends(require_admin)):
+async def roles_page(request: Request, _user=Depends(require_utilidades)):
     return _templates.TemplateResponse(request, "roles.html")
 
 
@@ -84,7 +84,7 @@ async def roles_page(request: Request, _admin=Depends(require_admin)):
 # ---------------------------------------------------------------------------
 
 @router.get("/api/roles")
-async def list_roles(_admin=Depends(require_admin)):
+async def list_roles(_user=Depends(require_utilidades)):
     try:
         conn = get_connection()
     except Exception:

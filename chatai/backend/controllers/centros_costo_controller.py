@@ -25,7 +25,7 @@ from fastapi.templating import Jinja2Templates
 from psycopg2 import errors
 from pydantic import BaseModel
 
-from auth import require_admin, require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 
 logger = logging.getLogger("controllers.centros_costo")
@@ -261,12 +261,12 @@ def _rows(cur) -> list[dict]:
 
 
 @router.get("/utilidades/centros-costo", response_class=HTMLResponse)
-async def centros_costo_page(request: Request, _admin=Depends(require_admin)):
+async def centros_costo_page(request: Request, _admin=Depends(require_utilidades)):
     return _templates.TemplateResponse(request, "centros_costo.html")
 
 
 @router.get("/api/centros-costo")
-async def list_centros_costo(_admin=Depends(require_admin)):
+async def list_centros_costo(_admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -285,7 +285,7 @@ def _distribution_payload(body: CentroCostoIn) -> str | None:
     )
 
 
-async def create_centro_costo(body: CentroCostoIn, _admin=Depends(require_admin)):
+async def create_centro_costo(body: CentroCostoIn, _admin=Depends(require_utilidades)):
     code = clean_code(body.id_cc)
     name = clean_name(body.cultivo)
     distribucion = _distribution_payload(body)
@@ -322,7 +322,7 @@ async def create_centro_costo(body: CentroCostoIn, _admin=Depends(require_admin)
 
 @router.patch("/api/centros-costo/{id_cc}")
 async def update_centro_costo(
-    id_cc: str, body: CentroCostoIn, _admin=Depends(require_admin)
+    id_cc: str, body: CentroCostoIn, _admin=Depends(require_utilidades)
 ):
     code = clean_code(id_cc)
     name = clean_name(body.cultivo)
@@ -356,7 +356,7 @@ async def update_centro_costo(
 
 
 @router.delete("/api/centros-costo/{id_cc}")
-async def delete_centro_costo(id_cc: str, _admin=Depends(require_admin)):
+async def delete_centro_costo(id_cc: str, _admin=Depends(require_utilidades)):
     code = clean_code(id_cc)
     conn = _connect()
     try:

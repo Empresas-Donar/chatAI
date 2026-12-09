@@ -39,7 +39,7 @@ if _db_url and not os.environ.get("DB_HOST"):
     os.environ["DB_NAME"]     = _u.path.lstrip("/")
 
 from db import get_connection
-from auth import get_user_role
+from auth import get_user_role, is_donar_email
 
 # ---------------------------------------------------------------------------
 # Expected role assignments — source of truth for every deploy
@@ -161,6 +161,15 @@ def test_get_user_role_returns_user(email):
 # ---------------------------------------------------------------------------
 # Unknown emails default to 'user' (never leak as admin)
 # ---------------------------------------------------------------------------
+
+def test_donar_domain_opens_utilities():
+    assert is_donar_email("operacioneszuniga@empresasdonar.cl")
+    assert is_donar_email("  Fdonoso@EmpresasDonar.cl ")
+    assert not is_donar_email("persona@gmail.com")
+    assert not is_donar_email("persona@empresasdonar.cl.evil.com")
+    assert not is_donar_email("empresasdonar.cl")
+    assert not is_donar_email("")
+
 
 def test_unknown_email_defaults_to_user():
     role = get_user_role("desconocido@empresasdonar.cl")

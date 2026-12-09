@@ -24,7 +24,7 @@ from fastapi.templating import Jinja2Templates
 from psycopg2 import errors
 from pydantic import BaseModel
 
-from auth import require_admin, require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 
 logger = logging.getLogger("controllers.tractores")
@@ -657,12 +657,12 @@ def _connect():
 
 
 @router.get("/utilidades/tractores", response_class=HTMLResponse)
-async def tractores_page(request: Request, _admin=Depends(require_admin)):
+async def tractores_page(request: Request, _admin=Depends(require_utilidades)):
     return _templates.TemplateResponse(request, "tractores.html")
 
 
 @router.get("/api/tractores")
-async def list_tractores(_admin=Depends(require_admin)):
+async def list_tractores(_admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -948,7 +948,7 @@ def _perfiles(cur, today: datetime.date) -> tuple[list[dict], dict | None]:
 
 
 @router.get("/api/conductores")
-async def list_conductores(_admin=Depends(require_admin)):
+async def list_conductores(_admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -959,7 +959,7 @@ async def list_conductores(_admin=Depends(require_admin)):
 
 
 @router.post("/api/conductores")
-async def create_conductor(body: ConductorIn, _admin=Depends(require_admin)):
+async def create_conductor(body: ConductorIn, _admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -999,7 +999,7 @@ async def create_conductor(body: ConductorIn, _admin=Depends(require_admin)):
 
 
 @router.patch("/api/conductores/{perfil_id}")
-async def update_conductor(perfil_id: str, body: ConductorIn, _admin=Depends(require_admin)):
+async def update_conductor(perfil_id: str, body: ConductorIn, _admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -1057,7 +1057,7 @@ def _trabajador_de(cur, perfil_id: str) -> str:
 async def upload_conductor_carnet(
     perfil_id: str,
     archivo: UploadFile = File(...),
-    _admin=Depends(require_admin),
+    _admin=Depends(require_utilidades),
 ):
     raw = await archivo.read(_CARNET_MAX + 1)
     content_type = sniff_carnet(raw)
@@ -1074,7 +1074,7 @@ async def upload_conductor_carnet(
 
 
 @router.get("/api/conductores/{perfil_id}/carnet")
-async def download_conductor_carnet(perfil_id: str, _admin=Depends(require_admin)):
+async def download_conductor_carnet(perfil_id: str, _admin=Depends(require_utilidades)):
     conn = _connect()
     try:
         with conn.cursor() as cur:
@@ -1318,12 +1318,12 @@ def _save_tractor(body: TractorIn, old_patente: str | None) -> dict:
 
 
 @router.post("/api/tractores", status_code=201)
-async def create_tractor(body: TractorIn, _admin=Depends(require_admin)):
+async def create_tractor(body: TractorIn, _admin=Depends(require_utilidades)):
     return _save_tractor(body, None)
 
 
 @router.patch("/api/tractores/{patente}")
-async def update_tractor(patente: str, body: TractorIn, _admin=Depends(require_admin)):
+async def update_tractor(patente: str, body: TractorIn, _admin=Depends(require_utilidades)):
     current = "".join(patente.split()).upper()
     if not _PATENTE_RE.fullmatch(current):
         raise HTTPException(status_code=404, detail="No está ese tractor.")

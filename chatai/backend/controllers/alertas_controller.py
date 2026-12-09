@@ -29,7 +29,7 @@ from fastapi.templating import Jinja2Templates
 from psycopg2 import errors
 from pydantic import BaseModel
 
-from auth import require_admin, require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 
 logger = logging.getLogger("controllers.alertas")
@@ -365,7 +365,7 @@ def _insert_envio(cur, *, farm_id, reviewed_on, sent, reason, group_id, message,
 
 
 @router.get("/utilidades/alertas", response_class=HTMLResponse)
-async def alertas_page(request: Request, _admin=Depends(require_admin)):
+async def alertas_page(request: Request, _admin=Depends(require_utilidades)):
     return _templates.TemplateResponse(request, "alertas.html")
 
 
@@ -436,12 +436,12 @@ def _load(conn) -> dict:
 
 
 @router.get("/api/utilidades/alertas")
-async def list_alertas(_admin=Depends(require_admin)):
+async def list_alertas(_admin=Depends(require_utilidades)):
     return _run(_load)
 
 
 @router.patch("/api/utilidades/alertas")
-async def update_alerta(body: AlertaIn, _admin=Depends(require_admin)):
+async def update_alerta(body: AlertaIn, _admin=Depends(require_utilidades)):
     message = _template_text(body.mensaje) if body.mensaje is not None else None
 
     def write(conn):
@@ -463,7 +463,7 @@ async def update_alerta(body: AlertaIn, _admin=Depends(require_admin)):
 
 
 @router.patch("/api/utilidades/alertas/campos/{id_campo}")
-async def update_campo(id_campo: str, body: CampoIn, _admin=Depends(require_admin)):
+async def update_campo(id_campo: str, body: CampoIn, _admin=Depends(require_utilidades)):
     if not _ID_RE.match(id_campo):
         raise HTTPException(status_code=422, detail="El campo no existe")
     group = _group_id(body.id_grupo_whapi)
@@ -609,7 +609,7 @@ def _send_trial(conn) -> dict:
 
 
 @router.post("/api/utilidades/alertas/trial")
-async def send_trial(_admin=Depends(require_admin)):
+async def send_trial(_admin=Depends(require_utilidades)):
     _require_token()
     outcome = _run(_send_trial)
     if not outcome["ok"]:

@@ -108,6 +108,7 @@ templates.env.globals["static_v"] = _static_version()
 
 # Inject current_user and user_role into every template context automatically
 from auth import get_current_user as _get_current_user, get_user_role as _get_user_role
+from auth import is_donar_email as _is_donar_email
 _orig_response = templates.TemplateResponse
 
 def _template_response_with_user(request, name=None, context=None, *args, **kwargs):
@@ -117,8 +118,13 @@ def _template_response_with_user(request, name=None, context=None, *args, **kwar
         context = args[0] if args else {}
     context = context or {}
     user = _get_current_user(request)
+    role = _get_user_role(user) if user else "user"
     context.setdefault("current_user", user)
-    context.setdefault("user_role", _get_user_role(user) if user else "user")
+    context.setdefault("user_role", role)
+    context.setdefault(
+        "can_utilities",
+        bool(user) and (role == "admin" or _is_donar_email(user)),
+    )
     return _orig_response(request, name, context, **kwargs)
 
 templates.TemplateResponse = _template_response_with_user

@@ -26,7 +26,7 @@ from fastapi.templating import Jinja2Templates
 from psycopg2 import errors
 from pydantic import BaseModel
 
-from auth import require_admin, require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 from services.contractor_report_alert import ALERT_ID
 from services.contractor_report_alert import DEFAULT_MESSAGE
@@ -405,7 +405,7 @@ def _dispatch(conn, *, start, end, mode: str, selected, trial: bool) -> dict:
 
 
 @router.get("/utilidades/reporte-contratistas")
-async def reporte_contratistas_page(_admin=Depends(require_admin)):
+async def reporte_contratistas_page(_admin=Depends(require_utilidades)):
     return RedirectResponse("/utilidades/alertas", status_code=302)
 
 
@@ -413,13 +413,13 @@ async def reporte_contratistas_page(_admin=Depends(require_admin)):
 async def get_reporte_contratistas(
     send_weekday: int | None = Query(None),
     days_before: int | None = Query(None),
-    _admin=Depends(require_admin),
+    _admin=Depends(require_utilidades),
 ):
     return _run(lambda conn: _view(conn, send_weekday, days_before))
 
 
 @router.post("/api/utilidades/reporte-contratistas")
-async def save_reporte_contratistas(body: SettingsIn, _admin=Depends(require_admin)):
+async def save_reporte_contratistas(body: SettingsIn, _admin=Depends(require_utilidades)):
     send_time = _send_time(body.send_time)
     message = _message(body.message)
     _checked_rule(body.send_weekday, body.days_before)
@@ -447,7 +447,7 @@ async def save_reporte_contratistas(body: SettingsIn, _admin=Depends(require_adm
 
 
 @router.post("/api/utilidades/reporte-contratistas/send")
-async def send_reporte_contratistas(body: SendIn, _admin=Depends(require_admin)):
+async def send_reporte_contratistas(body: SendIn, _admin=Depends(require_utilidades)):
     """Manual send to farm groups. Do not call this while developing."""
     selected = _picks(body)
     if selected is not None and not selected:
@@ -472,7 +472,7 @@ async def send_reporte_contratistas(body: SendIn, _admin=Depends(require_admin))
 
 
 @router.post("/api/utilidades/reporte-contratistas/trial")
-async def trial_reporte_contratistas(body: SendIn, _admin=Depends(require_admin)):
+async def trial_reporte_contratistas(body: SendIn, _admin=Depends(require_utilidades)):
     """Marked PDFs only, and only to the trial group."""
     selected = _picks(body)
     if selected is not None and not selected:
