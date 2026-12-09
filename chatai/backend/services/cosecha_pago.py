@@ -382,6 +382,46 @@ def contratistas_en_periodo(cur, fecha_inicio, fecha_termino, empresa=None) -> l
     return names
 
 
+def capachos_por_contratista(cur, fecha_inicio, fecha_termino, empresa=None) -> dict[str, int]:
+    """Capachos in the week, keyed by the same legal name as contratistas_en_periodo.
+
+    One escaneo row is one capacho. Bins are not summed.
+    """
+    predios = predios_for_empresa(empresa)
+    if not predios:
+        return {}
+    totals: dict[str, int] = {}
+    catalog = _intranet_names(cur)
+    for source in predios:
+        tables = _source_tables(source)
+        cur.execute(
+            f"""
+            SELECT nombre, COUNT(*)::int
+            FROM (
+              SELECT COALESCE(
+                NULLIF(btrim(m.nombre), ''),
+                NULLIF(btrim(c.contratistas), ''),
+                NULLIF(btrim(e.contratista), '')
+              ) AS nombre
+              FROM {tables["escaneo"]} e
+              LEFT JOIN {tables["contratistas"]} c
+                ON c.id_contratista = e.id_contratista
+              LEFT JOIN intranet.contratistas m
+                ON m.id_intranet = c.id_intranet_contratistas
+              WHERE COALESCE(e.fecha, e.fecha_y_hora::date) BETWEEN %s AND %s
+              {tables["campo_sql"]}
+            ) names
+            WHERE nombre IS NOT NULL AND length(btrim(nombre)) >= 3
+            GROUP BY nombre
+            """,
+            (fecha_inicio, fecha_termino),
+        )
+        for name, count in cur.fetchall():
+            legal = _label_as_legal(name, catalog)
+            totals[legal] = totals.get(legal, 0) + int(count or 0)
+    return {name: count for name, count in totals.items() if count > 0}
+
+
 def _contratista_sql() -> str:
     """Match the bar's legal name or the short name stored on the harvest app."""
     folded_name = (
