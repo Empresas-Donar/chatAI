@@ -218,6 +218,12 @@ def format_hhmm(value: time) -> str:
     return f"{value.hour:02d}:{value.minute:02d}"
 
 
+def _half_hour_slot(today: date, now: time) -> datetime:
+    """The :00 or :30 check this clock time belongs to."""
+    minute = 0 if now.minute < 30 else 30
+    return datetime.combine(today, time(now.hour, minute))
+
+
 def due_on_send_day(
     today: date,
     now: time,
@@ -225,21 +231,21 @@ def due_on_send_day(
     send_weekday: int = DEFAULT_SEND_WEEKDAY,
     window: timedelta = SEND_WINDOW,
 ) -> bool:
-    """True on the saved weekday, from the stored minute until the next half hour.
+    """True for one half-hour check only.
 
-    Cloud Scheduler wakes the job at :00 and :30. Any saved minute falls
-    inside exactly one of those checks.
+    Scheduler wakes the job at :00 and :30. The saved minute belongs to
+    the check that closes that half hour, and to no other check.
     """
+    del window
     if today.weekday() != int(send_weekday):
         return False
-    start = datetime.combine(today, stored.replace(second=0, microsecond=0))
-    current = datetime.combine(today, now.replace(microsecond=0))
-    delta = (current - start).total_seconds()
-    return 0 <= delta < window.total_seconds()
+    slot = _half_hour_slot(today, now)
+    saved = datetime.combine(today, stored.replace(second=0, microsecond=0))
+    return slot - SEND_WINDOW < saved <= slot
 
 
 def due_on_wednesday(today: date, now: time, stored: time, window: timedelta = SEND_WINDOW) -> bool:
-    """True only on Wednesday, from the stored minute through the window."""
+    """True only on Wednesday, for the one half-hour check that owns the stored minute."""
     return due_on_send_day(today, now, stored, DEFAULT_SEND_WEEKDAY, window)
 
 
