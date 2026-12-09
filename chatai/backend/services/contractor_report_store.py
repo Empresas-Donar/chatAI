@@ -11,8 +11,8 @@ from services.contractor_report_alert import FARM_GROUP_ALERT_ID
 from services.contractor_report_alert import FARM_IDS
 from services.contractor_report_alert import Farm
 from services.contractor_report_alert import compose_document_fingerprint
-from services.contractor_report_alert import document_status
 from services.contractor_report_alert import fold_name
+from services.contractor_report_alert import status_against_send
 
 _SCHEMA_NAME = "09_alerta_reporte_contratistas.sql"
 
@@ -300,17 +300,67 @@ def load_sent_fingerprints(conn, start: date, end: date) -> dict[tuple[str, str]
     return {(row[0], (row[1] or "").strip()): row[2] for row in rows if row[1]}
 
 
+def load_sent_names(conn, start: date, end: date) -> dict[str, set[str]]:
+    """Contractors named on a successful group send for this week."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT "id_campo", "contratistas"
+            FROM intranet.reporte_envio
+            WHERE "alerta_id" = %s
+              AND "fecha_inicio" = %s
+              AND "fecha_termino" = %s
+              AND "enviado"
+              AND "motivo" = 'enviado'
+              AND "id_campo" <> 'prueba'
+            """,
+            (ALERT_ID, start, end),
+        )
+        rows = cur.fetchall()
+    found: dict[str, set[str]] = {}
+    for farm_id, text in rows:
+        names = {part.strip() for part in (text or "").split(", ") if part.strip()}
+        if not names:
+            continue
+        found.setdefault(farm_id, set()).update(names)
+    return found
+
+
 def document_statuses(conn, start: date, end: date, files) -> dict[tuple[str, str], str | None]:
     """actualizado, sin_cambios, or nothing when that PDF has never gone to a group."""
-    farms = {item.farm_id: item for item in load_farms(conn)}
-    current = load_current_fingerprints(conn, start, end, list(farms.values()))
+    farms = load_farms(conn)
+    current = load_current_fingerprints(conn, start, end, farms)
     previous = load_sent_fingerprints(conn, start, end)
+    sent_folded = {
+        farm_id: {fold_name(name) for name in names}
+        for farm_id, names in load_sent_names(conn, start, end).items()
+    }
     statuses: dict[tuple[str, str], str | None] = {}
+    seed: dict[str, dict[str, str]] = {}
     for item in files:
-        key = _fingerprint_key(item.empresa or item.farm_name, item.contractor)
+        name = (item.contractor or "").strip()
+        key = _fingerprint_key(item.empresa or item.farm_name, name)
         digest = current.get(key)
-        saved = previous.get((item.farm_id, (item.contractor or "").strip()))
-        statuses[(item.farm_id, item.contractor)] = document_status(digest, saved)
+        saved = previous.get((item.farm_id, name))
+        was_sent = fold_name(name) in sent_folded.get(item.farm_id, set())
+        status, store = status_against_send(digest, saved, was_sent)
+        statuses[(item.farm_id, item.contractor)] = status
+        if store and digest:
+            seed.setdefault(item.farm_id, {})[name] = digest
+    if seed:
+        from zoneinfo import ZoneInfo
+
+        now = datetime.now(ZoneInfo("America/Santiago"))
+        for farm_id, known in seed.items():
+            remember_documents(
+                conn,
+                farm_id=farm_id,
+                contractors=list(known),
+                start=start,
+                end=end,
+                sent_at=now,
+                known=known,
+            )
     return statuses
 
 
@@ -322,18 +372,25 @@ def remember_documents(
     start: date,
     end: date,
     sent_at: datetime,
+    known: dict[str, str] | None = None,
 ) -> None:
     """Store the fingerprint of each PDF that reached a farm group."""
     wanted = {(name or "").strip() for name in contractors if name and name.strip()}
     if not wanted:
         return
-    farms = load_farms(conn)
-    current = load_current_fingerprints(conn, start, end, farms)
-    farm = next((item for item in farms if item.farm_id == farm_id), None)
-    empresa = farm.name if farm else ""
+    if known is None:
+        farms = load_farms(conn)
+        current = load_current_fingerprints(conn, start, end, farms)
+        farm = next((item for item in farms if item.farm_id == farm_id), None)
+        empresa = farm.name if farm else ""
+        known = {
+            name: current[_fingerprint_key(empresa, name)]
+            for name in wanted
+            if _fingerprint_key(empresa, name) in current
+        }
     with conn.cursor() as cur:
         for name in sorted(wanted):
-            digest = current.get(_fingerprint_key(empresa, name))
+            digest = known.get(name)
             if not digest:
                 continue
             cur.execute(

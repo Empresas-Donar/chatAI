@@ -34,6 +34,7 @@ from services.contractor_report_alert import select_files  # noqa: E402
 from services.contractor_report_alert import personal_destination  # noqa: E402
 from services.contractor_report_alert import compose_document_fingerprint  # noqa: E402
 from services.contractor_report_alert import document_status  # noqa: E402
+from services.contractor_report_alert import status_against_send  # noqa: E402
 from services.contractor_report_alert import trial_destination  # noqa: E402
 from services.contractor_report_pdf import pdf_filename  # noqa: E402
 from services.contractor_report_whapi import WhapiConfigError  # noqa: E402
@@ -237,6 +238,12 @@ def test_document_fingerprint_changes_when_the_numbers_change():
     assert document_status(None, same) is None
     assert document_status(same, same) == "sin_cambios"
     assert document_status(compose_document_fingerprint("row-b", 10, 0, 0), same) == "actualizado"
+    assert status_against_send(same, None, False) == (None, False)
+    assert status_against_send(same, None, True) == ("sin_cambios", True)
+    assert status_against_send(None, None, True) == (None, False)
+    assert status_against_send(same, same, True) == ("sin_cambios", False)
+    changed = compose_document_fingerprint("row-b", 10, 0, 0)
+    assert status_against_send(changed, same, True) == ("actualizado", False)
     sql = SQL.read_text(encoding="utf-8")
     assert "intranet.reporte_huella" in sql
     assert "reporte_huella_semana_uk" in sql

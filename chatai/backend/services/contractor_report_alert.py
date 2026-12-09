@@ -306,6 +306,24 @@ def document_status(current: str | None, previous: str | None) -> str | None:
     return "actualizado"
 
 
+def status_against_send(
+    current: str | None,
+    previous: str | None,
+    was_sent: bool,
+) -> tuple[str | None, bool]:
+    """Status for one PDF, and whether the current hash should become the baseline.
+
+    A group send from before fingerprints existed has no stored hash. The
+    first reading of that PDF is sin_cambios and is stored, so the next
+    change can show actualizado.
+    """
+    if previous:
+        return document_status(current, previous), False
+    if was_sent and current:
+        return "sin_cambios", True
+    return None, False
+
+
 def trial_destination(group_id: str | None, blocked: set[str] | None = None) -> str:
     """Accept only the trial group. Farm groups and any blocked id are refused."""
     target = (group_id or "").strip()

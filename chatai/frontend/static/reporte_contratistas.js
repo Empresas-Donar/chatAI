@@ -138,6 +138,9 @@
       const updates = group.items.filter(function (row) {
         return row.document_status === 'actualizado';
       }).length;
+      const unchanged = group.items.filter(function (row) {
+        return row.document_status === 'sin_cambios';
+      }).length;
       const open = !!openFarms[group.farm_id];
       const farmRow = document.createElement('tr');
       farmRow.className = 'rpt-farm';
@@ -166,7 +169,9 @@
         group.name +
         ' · ' + marked + ' marcados · ' + without + ' no se envían · ' +
         miles(tarjas) + ' tarjas · ' + miles(capachos) + ' capachos' +
-        (updates ? (' · ' + updates + (updates === 1 ? ' actualizado' : ' actualizados')) : '');
+        (updates
+          ? (' · ' + updates + (updates === 1 ? ' actualizado' : ' actualizados'))
+          : (unchanged ? ' · sin cambios' : ''));
       toggle.addEventListener('click', function () {
         openFarms[group.farm_id] = !openFarms[group.farm_id];
         renderContractors(rows);
