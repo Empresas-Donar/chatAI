@@ -167,6 +167,7 @@ function changeBadge(now, before) {
 
 let weekGen = 0;
 let lastWeekData = null;
+let calendarState = null;
 
 // ── Contractor calendar ──────────────────────────────────────────────
 // Alert prefs live in this browser: the switch and the muted contratistas.
@@ -185,7 +186,10 @@ function readAlertPrefs() {
 
 function writeAlertPrefs(prefs) {
   try { localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(prefs)); } catch (_) { /* private mode */ }
-  if (lastWeekData) renderCalendar(lastWeekData);
+  if (lastWeekData) {
+    renderCalendar(lastWeekData);
+    renderWeekDays(lastWeekData);
+  }
 }
 
 function renderCalendar(data) {
@@ -204,20 +208,7 @@ function renderCalendar(data) {
     : '<span>Sin tarjas registradas en la semana</span>';
 
   const alertsFor = d => prefs.off ? [] : d.alertas.filter(n => !prefs.muted.includes(n));
-  document.getElementById('cal-week').innerHTML = cal.dias.map((d, i) => {
-    const cls = ['cal-day'];
-    if (d.futuro) cls.push('cal-day--future');
-    if (d.fecha === data.hoy) cls.push('cal-day--today');
-    const dots = d.contratistas.map(n =>
-      `<i class="cal-dot" title="${esc(n)}" style="background:${color[n]}"></i>`).join('');
-    const warn = alertsFor(d).length
-      ? `<span class="cal-warn" title="${esc(alertsFor(d).join(', '))}">⚠ ${alertsFor(d).length}</span>` : '';
-    const href = reportLink('/tarjas/detalle', d.fecha, d.fecha);
-    return `<a class="${cls.join(' ')}" href="${esc(href)}">
-      <div class="cal-day-head">${_DAY_NAMES[i]} ${fmtDateFull(d.fecha)}</div>${warn}
-      <div class="cal-dots">${dots}</div>
-    </a>`;
-  }).join('');
+  calendarState = { cal, color, alertsFor };
 
   const list = document.getElementById('cal-alerts');
   const items = [];
@@ -244,7 +235,6 @@ function renderCalendar(data) {
   }));
 }
 
-const _DAY_NAMES = ['Mié', 'Jue', 'Vie', 'Sáb', 'Dom', 'Lun', 'Mar'];
 
 async function loadWeek() {
   const gen = ++weekGen;
@@ -297,17 +287,7 @@ function renderWeek(data) {
 
   renderOdooIssues(data.odoo_pendientes || []);
 
-  document.getElementById('week-days').innerHTML = data.dias.map(d => {
-    const cls = ['week-day'];
-    if (d.futuro) cls.push('week-day--future');
-    if (d.fecha === data.hoy) cls.push('week-day--today');
-    const total = d.futuro ? '' : fmtCLP.format(d.total || 0);
-    return `<div class="${cls.join(' ')}">
-      <div class="week-day-label">Día ${d.dia} · ${esc(d.etiqueta)}</div>
-      <div class="week-day-date">${fmtDateFull(d.fecha)}</div>
-      <div class="week-day-total">${total}</div>
-    </div>`;
-  }).join('');
+  renderWeekDays(data);
 
   const tbody = document.getElementById('week-campos');
   const detalle = document.getElementById('week-detalle-link');
@@ -334,6 +314,31 @@ function renderWeek(data) {
       </tr>`;
     }).join('');
     return head + rows;
+  }).join('');
+}
+
+// Day cells: Costo Empresa, a dot per contratista with tarjas, and ⚠ alerts.
+function renderWeekDays(data) {
+  const { cal, color, alertsFor } = calendarState || { cal: { dias: [] }, color: {}, alertsFor: () => [] };
+  document.getElementById('week-days').innerHTML = data.dias.map((d, i) => {
+    const c = cal.dias[i] || { contratistas: [], alertas: [] };
+    const cls = ['week-day'];
+    if (d.futuro) cls.push('week-day--future');
+    if (d.fecha === data.hoy) cls.push('week-day--today');
+    const total = d.futuro ? '' : fmtCLP.format(d.total || 0);
+    const dots = c.contratistas.map(n =>
+      `<i class="cal-dot" title="${esc(n)}" style="background:${color[n]}"></i>`).join('');
+    const alerts = alertsFor(c);
+    const warn = alerts.length
+      ? `<span class="cal-warn" title="${esc(alerts.join(', '))}">⚠ ${alerts.length}</span>` : '';
+    const tag = d.futuro ? 'div' : 'a';
+    const href = d.futuro ? '' : ` href="${esc(reportLink('/tarjas/detalle', d.fecha, d.fecha))}"`;
+    return `<${tag} class="${cls.join(' ')}"${href}>
+      <div class="week-day-label">Día ${d.dia} · ${esc(d.etiqueta)}</div>${warn}
+      <div class="week-day-date">${fmtDateFull(d.fecha)}</div>
+      <div class="week-day-total">${total}</div>
+      <div class="cal-dots">${dots}</div>
+    </${tag}>`;
   }).join('');
 }
 
