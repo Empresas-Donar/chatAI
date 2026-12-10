@@ -22,6 +22,48 @@
     <p>Resumen operacional — Empresas Donar</p>
   </div>
 
+  <!-- ── KPI Cards ─────────────────────────────────────────────────── -->
+  <div class="kpi-grid" id="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-icon--money">$</div>
+      <div class="kpi-body">
+        <div class="kpi-label" id="kpi-total-label">Costo empresa del período</div>
+        <div class="kpi-value" id="kpi-total-mes"><span class="spinner-inline"></span></div>
+        <div class="kpi-sub" id="kpi-total-trend"></div>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-icon--people">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      </div>
+      <div class="kpi-body">
+        <div class="kpi-label">Contratistas activos</div>
+        <div class="kpi-value" id="kpi-contratistas"><span class="spinner-inline"></span></div>
+        <div class="kpi-sub" id="kpi-contratistas-sub"></div>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-icon--jornadas">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </div>
+      <div class="kpi-body">
+        <div class="kpi-label">Jornadas del período</div>
+        <div class="kpi-value" id="kpi-jornadas"><span class="spinner-inline"></span></div>
+        <div class="kpi-sub" id="kpi-jornadas-sub"></div>
+      </div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-icon--sensors">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      </div>
+      <div class="kpi-body">
+        <div class="kpi-label">Sensores online</div>
+        <div class="kpi-value" id="kpi-sensors"><span class="spinner-inline"></span></div>
+        <div class="kpi-sub" id="kpi-sensors-sub"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── Running close week (Wednesday–Tuesday) ────────────────────── -->
   <div class="dash-card dash-card--full week-panel" id="week-panel">
     <div class="dash-card-header">
@@ -77,48 +119,6 @@
     </div>
   </div>
 
-
-  <!-- ── KPI Cards ─────────────────────────────────────────────────── -->
-  <div class="kpi-grid" id="kpi-grid">
-    <div class="kpi-card">
-      <div class="kpi-icon kpi-icon--money">$</div>
-      <div class="kpi-body">
-        <div class="kpi-label" id="kpi-total-label">Costo empresa del período</div>
-        <div class="kpi-value" id="kpi-total-mes"><span class="spinner-inline"></span></div>
-        <div class="kpi-sub" id="kpi-total-trend"></div>
-      </div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-icon kpi-icon--people">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      </div>
-      <div class="kpi-body">
-        <div class="kpi-label">Contratistas activos</div>
-        <div class="kpi-value" id="kpi-contratistas"><span class="spinner-inline"></span></div>
-        <div class="kpi-sub" id="kpi-contratistas-sub"></div>
-      </div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-icon kpi-icon--jornadas">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-      </div>
-      <div class="kpi-body">
-        <div class="kpi-label">Jornadas del período</div>
-        <div class="kpi-value" id="kpi-jornadas"><span class="spinner-inline"></span></div>
-        <div class="kpi-sub" id="kpi-jornadas-sub"></div>
-      </div>
-    </div>
-    <div class="kpi-card">
-      <div class="kpi-icon kpi-icon--sensors">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-      </div>
-      <div class="kpi-body">
-        <div class="kpi-label">Sensores online</div>
-        <div class="kpi-value" id="kpi-sensors"><span class="spinner-inline"></span></div>
-        <div class="kpi-sub" id="kpi-sensors-sub"></div>
-      </div>
-    </div>
-  </div>
 
   <!-- ── Charts row ────────────────────────────────────────────────── -->
   <div class="dash-grid-2">
