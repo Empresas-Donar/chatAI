@@ -21,7 +21,7 @@ Endpoint nuevo `GET /api/dashboard/semana?fecha=YYYY-MM-DD&empresa=&contratista=
 - `anterior_misma_ventana`: miércoles al mismo día de la semana anterior.
 - `anterior_total`: los siete días de la semana anterior, como referencia.
 - `campos`: total por `nombre_campo` y, dentro, por contratista.
-- Mismo alcance que el Detalle operacional: `estado = 'Aprobado'`,
+- Suma todas las tarjas registradas (cualquier estado), decidido en el hilo el 10/12/2026 porque se aprueban una vez por semana. Además: 
   `not_tractorista_sql()`, `empresa` = `nombre_campo`, `contratista` exacto.
 - Dinero: `fold_costo_empresa` (Trato × 1.45, Al día × 1.50, otros × 1.0).
   Nunca `total_pagar` ni `total_trabajado + total_contratista`.

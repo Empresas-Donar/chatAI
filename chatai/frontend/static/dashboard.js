@@ -313,7 +313,7 @@ function renderWeek(data) {
   const detalle = document.getElementById('week-detalle-link');
   detalle.setAttribute('href', reportLink('/tarjas/detalle', w.inicio, last));
   if (!data.campos.length) {
-    tbody.innerHTML = '<tr><td colspan="3" class="loading-cell">Sin tarjas aprobadas en la semana</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="3" class="loading-cell">Sin tarjas registradas en la semana</td></tr>';
     return;
   }
   tbody.innerHTML = data.campos.map(c => {

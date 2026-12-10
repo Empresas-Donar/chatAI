@@ -252,8 +252,8 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
         assert "contratista = %s" not in sql
         assert "total_pagar" not in sql and "total_contratista" not in sql
         assert params[-1] == "ZUÑIGA"
-    for sql, _ in cur.calls[:3]:
-        assert "estado = 'Aprobado'" in sql
+    for sql, _ in cur.calls:
+        assert "estado" not in sql  # every registered row, approved or not
     assert cur.calls[2][1][:2] == [D(2026, 12, 2), D(2026, 12, 4)]
     assert "tarjas_reporte_odoo" in cur.calls[3][0]
 

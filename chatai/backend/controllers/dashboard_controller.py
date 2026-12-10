@@ -30,6 +30,10 @@ logger = logging.getLogger("controllers.dashboard")
 
 router = APIRouter(dependencies=[Depends(require_auth)])
 
+# Tarjas are approved once a week, at the Wednesday close. The dashboard
+# follows the running week, so it counts every registered tarjas row (any
+# estado). Detalle operacional, OC and Odoo stay on estado = 'Aprobado'.
+
 SANTIAGO = ZoneInfo("America/Santiago")
 
 _templates: Jinja2Templates = None
@@ -131,7 +135,7 @@ async def get_dashboard_data(
             scope_sql, scope_params = _scope_sql(_blank(empresa), _blank(contratista))
             date_filter, date_params = _pagos_date_sql(fecha_inicio, fecha_termino)
             pagos_scope = (
-                f"estado = 'Aprobado' AND {date_filter} AND {not_tractorista_sql()}"
+                f"{date_filter} AND {not_tractorista_sql()}"
                 f"{scope_sql}"
             )
             date_params = date_params + scope_params
@@ -194,7 +198,7 @@ async def get_dashboard_data(
                 f"""
                 SELECT tipo_pago, COALESCE(SUM(total_trabajado), 0)
                 FROM appsheet.tarjas_pagos
-                WHERE estado = 'Aprobado' AND {prev_filter} AND {not_tractorista_sql()}
+                WHERE {prev_filter} AND {not_tractorista_sql()}
                 {scope_sql}
                 GROUP BY tipo_pago
                 """,
@@ -338,7 +342,7 @@ async def get_dashboard_week(
         with conn.cursor() as cur:
             scope_sql, scope_params = _scope_sql(empresa, contratista)
             where = (
-                "estado = 'Aprobado' AND fecha::date BETWEEN %s AND %s "
+                "fecha::date BETWEEN %s AND %s "
                 f"AND {not_tractorista_sql()}{scope_sql}"
             )
             cur.execute(
