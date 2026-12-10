@@ -166,6 +166,85 @@ function changeBadge(now, before) {
 }
 
 let weekGen = 0;
+let lastWeekData = null;
+
+// ── Contractor calendar ──────────────────────────────────────────────
+// Alert prefs live in this browser: the switch and the muted contratistas.
+const ALERT_PREFS_KEY = 'donar.dashboard.alertas';
+const CAL_COLORS = ['#2563eb', '#16a34a', '#d97706', '#9333ea', '#0891b2',
+  '#db2777', '#65a30d', '#dc2626', '#4f46e5', '#0d9488', '#ca8a04', '#7c3aed'];
+
+function readAlertPrefs() {
+  try {
+    const data = JSON.parse(localStorage.getItem(ALERT_PREFS_KEY) || '{}');
+    return { off: data.off === true, muted: Array.isArray(data.muted) ? data.muted : [] };
+  } catch (_) {
+    return { off: false, muted: [] };
+  }
+}
+
+function writeAlertPrefs(prefs) {
+  try { localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(prefs)); } catch (_) { /* private mode */ }
+  if (lastWeekData) renderCalendar(lastWeekData);
+}
+
+function renderCalendar(data) {
+  const cal = data.calendario || { contratistas: [], dias: [] };
+  const prefs = readAlertPrefs();
+  const color = {};
+  cal.contratistas.forEach((name, i) => { color[name] = CAL_COLORS[i % CAL_COLORS.length]; });
+
+  const toggle = document.getElementById('cal-alerts-on');
+  toggle.checked = !prefs.off;
+  toggle.onchange = () => writeAlertPrefs({ ...readAlertPrefs(), off: !toggle.checked });
+
+  document.getElementById('cal-legend').innerHTML = cal.contratistas.length
+    ? cal.contratistas.map(n =>
+      `<span><i class="cal-dot" style="background:${color[n]}"></i>${esc(n)}</span>`).join('')
+    : '<span>Sin tarjas registradas en la semana</span>';
+
+  const alertsFor = d => prefs.off ? [] : d.alertas.filter(n => !prefs.muted.includes(n));
+  document.getElementById('cal-week').innerHTML = cal.dias.map((d, i) => {
+    const cls = ['cal-day'];
+    if (d.futuro) cls.push('cal-day--future');
+    if (d.fecha === data.hoy) cls.push('cal-day--today');
+    const dots = d.contratistas.map(n =>
+      `<i class="cal-dot" title="${esc(n)}" style="background:${color[n]}"></i>`).join('');
+    const warn = alertsFor(d).length
+      ? `<span class="cal-warn" title="${esc(alertsFor(d).join(', '))}">⚠ ${alertsFor(d).length}</span>` : '';
+    const href = reportLink('/tarjas/detalle', d.fecha, d.fecha);
+    return `<a class="${cls.join(' ')}" href="${esc(href)}">
+      <div class="cal-day-head">${_DAY_NAMES[i]} ${fmtDateFull(d.fecha)}</div>${warn}
+      <div class="cal-dots">${dots}</div>
+    </a>`;
+  }).join('');
+
+  const list = document.getElementById('cal-alerts');
+  const items = [];
+  cal.dias.forEach(d => alertsFor(d).forEach(n => items.push(`<li>
+      <span class="cal-alert-date">⚠ ${fmtDateFull(d.fecha)}</span>
+      <i class="cal-dot" style="background:${color[n]}"></i>
+      ${esc(n)} trabajó en los 3 días anteriores y no tiene tarjas este día
+      <button class="cal-mute" data-mute="${esc(n)}">Silenciar</button>
+    </li>`)));
+  const muted = prefs.off ? '' : prefs.muted.length
+    ? `<li class="cal-muted">Silenciados: ${prefs.muted.map(n =>
+      `${esc(n)}<button data-unmute="${esc(n)}">reactivar</button>`).join(' · ')}</li>` : '';
+  list.innerHTML = prefs.off
+    ? '<li class="cal-muted">Alertas apagadas</li>'
+    : items.join('') + muted;
+  list.querySelectorAll('[data-mute]').forEach(b => b.addEventListener('click', () => {
+    const p = readAlertPrefs();
+    if (!p.muted.includes(b.dataset.mute)) p.muted.push(b.dataset.mute);
+    writeAlertPrefs(p);
+  }));
+  list.querySelectorAll('[data-unmute]').forEach(b => b.addEventListener('click', () => {
+    const p = readAlertPrefs();
+    writeAlertPrefs({ ...p, muted: p.muted.filter(n => n !== b.dataset.unmute) });
+  }));
+}
+
+const _DAY_NAMES = ['Mié', 'Jue', 'Vie', 'Sáb', 'Dom', 'Lun', 'Mar'];
 
 async function loadWeek() {
   const gen = ++weekGen;
@@ -174,6 +253,8 @@ async function loadWeek() {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   if (gen !== weekGen) return;
+  lastWeekData = data;
+  renderCalendar(data);
   renderWeek(data);
   renderCosecha(data);
 }

@@ -150,6 +150,27 @@ def test_cosecha_counts_floor_once_and_people_once():
     }]
 
 
+def test_calendar_alerts_when_a_recent_contratista_stops():
+    week = ds.close_week(D(2026, 12, 11), D(2026, 12, 11))  # Wed 9 .. Fri 11 elapsed
+    rows = [
+        (D(2026, 12, 6), "ROJAS"),   # Sunday before: 3 days before Wed 9
+        (D(2026, 12, 8), "GOMEZ"),
+        (D(2026, 12, 9), "PLP"),
+        (D(2026, 12, 9), "GOMEZ"),
+        (D(2026, 12, 10), "PLP"),
+        (D(2026, 12, 11), "PLP"),
+    ]
+    cal = ds.calendar(week, rows)
+    days = cal["dias"]
+    assert days[0]["contratistas"] == ["GOMEZ", "PLP"]
+    assert days[0]["alertas"] == ["ROJAS"]
+    assert days[1]["alertas"] == ["GOMEZ"]   # Thu 10: GOMEZ worked Wed 9; ROJAS was 4 days ago
+    assert days[1]["contratistas"] == ["PLP"]
+    assert days[2]["alertas"] == ["GOMEZ"]   # Fri 11: GOMEZ worked Wed 9
+    assert all(d["futuro"] and not d["alertas"] for d in days[3:])
+    assert cal["contratistas"] == ["GOMEZ", "PLP", "ROJAS"]
+
+
 def test_no_scans_means_no_strip():
     assert ds.cosecha_by_predio({"rows": []}) == []
     assert ds.cosecha_by_predio({}) == []
@@ -203,7 +224,8 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     campos = [("ZUÑIGA", "PLP", "Trato", 100000), ("ZUÑIGA", "PLP", "Al Día", 100000)]
     prev_campos = [("ZUÑIGA", "PLP", "Trato", 100000)]
     odoo = [("ZUÑIGA", "PLP", "AMARRA X", "410", None, '{"410": 100}', 2)]
-    cur = _Cursor([daily, campos, prev_campos, odoo])
+    cal_rows = [(D(2026, 12, 8), "GOMEZ"), (D(2026, 12, 9), "PLP")]
+    cur = _Cursor([daily, campos, prev_campos, odoo, cal_rows])
     monkeypatch.setattr(dash, "get_connection", lambda: _Conn(cur))
     monkeypatch.setattr(dash, "query_detalle", lambda *a, **k: {"rows": []})
     monkeypatch.setattr(dash.datetime, "datetime", _FixedNow)
@@ -221,6 +243,9 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     assert out["proyeccion"] == round(295000 * 395000 / 295000)
     assert out["odoo_pendientes"][0]["motivo"] == "Labor sin mapear en Odoo"
     assert out["cosecha"] == []
+    assert out["calendario"]["dias"][0]["alertas"] == ["GOMEZ"]
+    assert "estado" not in cur.calls[4][0]
+    assert cur.calls[4][1][:2] == [D(2026, 12, 6), D(2026, 12, 11)]
     for sql, params in cur.calls:
         assert "LOWER(TRIM(tipo_pago)) = 'tractorista'" in sql
         assert "nombre_campo = %s" in sql

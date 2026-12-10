@@ -355,6 +355,7 @@ async def get_dashboard_week(
             campos = []
             cosecha = []
             odoo = []
+            calendar_rows = []
             if week["ultimo_dia"] is not None:
                 cur.execute(
                     f"""
@@ -399,6 +400,24 @@ async def get_dashboard_week(
                     [week["inicio"], week["ultimo_dia"], *odoo_params],
                 )
                 odoo = dashboard_semana.odoo_issues(cur.fetchall(), _analytic_export_json)
+
+                # Calendar: registration, any estado. Three days back feed the alert.
+                cur.execute(
+                    f"""
+                    SELECT DISTINCT fecha::date, contratista
+                    FROM appsheet.tarjas_pagos
+                    WHERE fecha::date BETWEEN %s AND %s
+                      AND {not_tractorista_sql()}{scope_sql}
+                    """,
+                    [
+                        week["inicio"] - datetime.timedelta(
+                            days=dashboard_semana.ALERT_LOOKBACK_DAYS
+                        ),
+                        week["ultimo_dia"],
+                        *scope_params,
+                    ],
+                )
+                calendar_rows = cur.fetchall()
                 cosecha = dashboard_semana.cosecha_by_predio(
                     query_detalle(
                         cur,
@@ -435,5 +454,6 @@ async def get_dashboard_week(
         ),
         "campos": campos,
         "odoo_pendientes": odoo,
+        "calendario": dashboard_semana.calendar(week, calendar_rows),
         "cosecha": cosecha,
     }

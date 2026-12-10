@@ -190,3 +190,45 @@ def cosecha_by_predio(detalle: dict) -> list[dict]:
         out.append(bucket)
     out.sort(key=lambda r: r["predio"])
     return out
+
+
+ALERT_LOOKBACK_DAYS = 3
+
+
+def calendar(week: dict, rows) -> dict:
+    """Who has tarjas on each elapsed day, and who stopped.
+
+    rows: (fecha, contratista) with any estado, from ALERT_LOOKBACK_DAYS
+    before the week start up to the last elapsed day. Registration is what
+    matters here, not approval.
+
+    A contratista gets an alert on day D when they have tarjas in any of the
+    three days before D but none on D.
+    """
+    by_day: dict[datetime.date, set] = {}
+    for fecha, contratista in rows:
+        if contratista:
+            by_day.setdefault(fecha, set()).add(contratista)
+    seen_in_week = set()
+    days = []
+    for i in range(DAYS):
+        day = week["inicio"] + datetime.timedelta(days=i)
+        elapsed = i < week["transcurridos"]
+        present = sorted(by_day.get(day, set())) if elapsed else []
+        alerts = []
+        if elapsed:
+            recent = set()
+            for back in range(1, ALERT_LOOKBACK_DAYS + 1):
+                recent |= by_day.get(day - datetime.timedelta(days=back), set())
+            alerts = sorted(recent - set(present))
+        seen_in_week |= set(present)
+        days.append({
+            "fecha": day.isoformat(),
+            "futuro": not elapsed,
+            "contratistas": present,
+            "alertas": alerts,
+        })
+    everyone = set(seen_in_week)
+    for d in days:
+        everyone |= set(d["alertas"])
+    return {"contratistas": sorted(everyone), "dias": days}

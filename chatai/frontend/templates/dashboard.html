@@ -64,6 +64,23 @@
     </div>
   </div>
 
+  <!-- ── Contractor calendar for the close week ─────────────────────── -->
+  <div class="dash-card dash-card--full" id="cal-card">
+    <div class="dash-card-header">
+      <h3>Calendario de tarjas por contratista</h3>
+      <label class="cal-toggle">
+        <input type="checkbox" id="cal-alerts-on" checked />
+        Alertas: trabajó en los 3 días anteriores y no tiene tarjas
+      </label>
+    </div>
+    <div class="dash-card-body">
+      <div class="cal-legend" id="cal-legend"></div>
+      <div class="cal-week" id="cal-week"></div>
+      <ul class="cal-alerts" id="cal-alerts"></ul>
+      <p class="week-note">Cada punto es un contratista con tarjas registradas ese día, aprobadas o no. Clic en un día abre el detalle operacional de esa fecha.</p>
+    </div>
+  </div>
+
   <!-- ── Running close week (Wednesday–Tuesday) ────────────────────── -->
   <div class="dash-card dash-card--full week-panel" id="week-panel">
     <div class="dash-card-header">
