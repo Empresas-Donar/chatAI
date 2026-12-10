@@ -267,7 +267,7 @@
 /* Running close week */
 .week-kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -304,3 +304,8 @@
   .week-kpis { grid-template-columns: 1fr; }
   .week-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+.week-odoo { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.week-odoo h4 { margin: 0 0 8px; font-size: 13px; color: #b91c1c; }
+.week-delta .up { color: #b91c1c; }
+.week-delta .down { color: #16a34a; }
+.week-odoo .cc-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: #fef2f2; color: #991b1b; }

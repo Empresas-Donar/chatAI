@@ -68,3 +68,11 @@ el dashboard igual propone la semana en curso.
   martes, miércoles), comparación misma ventana, factores 145.000 / 150.000 /
   100.000, agrupación campo → contratista, franja de cosecha (piso una vez por
   persona y día, sin franja si no hay escaneos), redirecciones y menú.
+
+## Mejoras pedidas en el hilo (10/12/2026)
+
+- **Proyección al martes:** acumulado × (total semana cerrada anterior / misma ventana anterior). Sin semana anterior, promedio diario × 7. El martes es el total real.
+- **Antes del cierre:** líneas de `tarjas_reporte_odoo` de la semana sin `product_id` (labor sin mapear) o con `analytic_distribution` inválida (vacía, nula o que no suma 100), con la misma validación del export Odoo (`_analytic_export_json`).
+- **Campo y contratista vs semana anterior:** variación contra la misma ventana de la semana cerrada anterior.
+- **Cosecha:** capachos por persona y día, y precio del trato del último día con escaneos.
+- Pendiente de aprobación del usuario: calendario por contratista con alertas de tarjas (maqueta mostrada en el hilo).

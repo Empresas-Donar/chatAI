@@ -68,26 +68,84 @@ def window_total(rows, first: datetime.date, last: datetime.date | None) -> floa
     )
 
 
-def by_campo(rows) -> list[dict]:
-    """rows: (nombre_campo, contratista, tipo_pago, total_trabajado) → campo → contratista."""
+def projection(acumulado: float, prev_window: float, prev_total: float,
+               elapsed: int) -> float | None:
+    """Estimated Costo Empresa at Tuesday close.
+
+    Uses last week's shape: acumulado × (previous full week / previous same
+    window). Without a previous window, the daily average × 7. Tuesday is
+    already the real total.
+    """
+    if elapsed <= 0:
+        return None
+    if elapsed >= DAYS:
+        return float(acumulado)
+    if prev_window > 0:
+        return round(acumulado * prev_total / prev_window)
+    return round(acumulado / elapsed * DAYS)
+
+
+def _nest(rows) -> dict[str, dict[str, list]]:
     campos: dict[str, dict[str, list]] = {}
     for campo, contratista, tipo, trab in rows:
         campo = campo or "Sin campo"
         contratista = contratista or "Sin contratista"
         campos.setdefault(campo, {}).setdefault(contratista, []).append((tipo, trab))
+    return campos
+
+
+def by_campo(rows, previous=()) -> list[dict]:
+    """rows: (nombre_campo, contratista, tipo_pago, total_trabajado) → campo → contratista.
+
+    previous: same shape for the previous week's same window. Each campo and
+    contratista carries `anterior` so the page can show ↑ / ↓.
+    """
+    prev = _nest(previous)
     out = []
-    for campo, contratistas in campos.items():
+    for campo, contratistas in _nest(rows).items():
+        prev_campo = prev.get(campo, {})
         items = [
-            {"contratista": name, "total": fold_costo_empresa(pairs)}
+            {
+                "contratista": name,
+                "total": fold_costo_empresa(pairs),
+                "anterior": fold_costo_empresa(prev_campo.get(name, [])),
+            }
             for name, pairs in contratistas.items()
         ]
         items.sort(key=lambda r: (-r["total"], r["contratista"]))
         out.append({
             "campo": campo,
             "total": sum(r["total"] for r in items),
+            "anterior": sum(fold_costo_empresa(p) for p in prev_campo.values()),
             "contratistas": items,
         })
     out.sort(key=lambda r: (-r["total"], r["campo"]))
+    return out
+
+
+def odoo_issues(rows, valid_analytic) -> list[dict]:
+    """Lines the Odoo export would leave out: labor without product, or a bad CC.
+
+    rows: (nombre_campo, contratista, labor, cc, product_id, analytic, filas).
+    valid_analytic: returns the export JSON or None (purchase_orders_controller).
+    """
+    out = []
+    for campo, contratista, labor, cc, product_id, analytic, filas in rows:
+        if not product_id:
+            reason = "Labor sin mapear en Odoo"
+        elif valid_analytic(analytic) is None:
+            reason = "CC incompleto o sin mapear"
+        else:
+            continue
+        out.append({
+            "campo": campo,
+            "contratista": contratista,
+            "labor": labor,
+            "cc": cc,
+            "motivo": reason,
+            "filas": int(filas or 0),
+        })
+    out.sort(key=lambda r: (r["campo"] or "", r["contratista"] or "", r["labor"] or ""))
     return out
 
 
@@ -99,11 +157,20 @@ def cosecha_by_predio(detalle: dict) -> list[dict]:
     """
     predios: dict[str, dict] = {}
     people: dict[str, set] = {}
+    days: dict[str, int] = {}
+    prices: dict[str, dict] = {}
     for row in detalle.get("rows") or []:
         name = row.get("predio") or "Sin predio"
         bucket = predios.setdefault(
             name, {"predio": name, "capachos": 0, "personas": 0, "trato": 0, "piso": 0}
         )
+        days[name] = days.get(name, 0) + 1
+        fecha = str(row.get("fecha") or "")
+        latest = prices.setdefault(name, {"fecha": "", "precios": set()})
+        if fecha > latest["fecha"]:
+            latest["fecha"], latest["precios"] = fecha, set()
+        if fecha == latest["fecha"] and row.get("precio") is not None:
+            latest["precios"].add(int(row["precio"]))
         bucket["capachos"] += int(row.get("capachos") or 0)
         bucket["trato"] += int(row.get("trato") or 0)
         bucket["piso"] += int(row.get("piso") or 0)
@@ -115,6 +182,11 @@ def cosecha_by_predio(detalle: dict) -> list[dict]:
         if bucket["capachos"] <= 0:
             continue
         bucket["personas"] = len(people[name])
+        # One query_detalle row is one person on one day.
+        bucket["capachos_persona_dia"] = round(bucket["capachos"] / days[name], 1)
+        vigentes = sorted(prices[name]["precios"])
+        bucket["precio_vigente"] = vigentes
+        bucket["precio_fecha"] = prices[name]["fecha"] or None
         out.append(bucket)
     out.sort(key=lambda r: r["predio"])
     return out

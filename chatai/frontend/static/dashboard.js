@@ -200,6 +200,22 @@ function renderWeek(data) {
   document.getElementById('week-anterior-sub').textContent =
     `${fmtDateFull(w.anterior_inicio)} a ${fmtDateFull(w.anterior_termino)}`;
 
+  const proj = document.getElementById('week-proyeccion');
+  const projSub = document.getElementById('week-proyeccion-sub');
+  if (data.proyeccion == null) {
+    proj.textContent = '—';
+    projSub.textContent = '';
+  } else if (w.transcurridos >= 7) {
+    proj.textContent = fmtCLP.format(data.proyeccion);
+    projSub.textContent = 'Semana completa: es el total real';
+  } else {
+    proj.textContent = fmtCLP.format(data.proyeccion);
+    projSub.innerHTML = 'Estimado con el ritmo de la semana anterior' +
+      (data.anterior_total ? ` · ${changeBadge(data.proyeccion, data.anterior_total)} vs cerrada` : '');
+  }
+
+  renderOdooIssues(data.odoo_pendientes || []);
+
   document.getElementById('week-days').innerHTML = data.dias.map(d => {
     const cls = ['week-day'];
     if (d.futuro) cls.push('week-day--future');
@@ -216,7 +232,7 @@ function renderWeek(data) {
   const detalle = document.getElementById('week-detalle-link');
   detalle.setAttribute('href', reportLink('/tarjas/detalle', w.inicio, last));
   if (!data.campos.length) {
-    tbody.innerHTML = '<tr><td colspan="2" class="loading-cell">Sin tarjas aprobadas en la semana</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="3" class="loading-cell">Sin tarjas aprobadas en la semana</td></tr>';
     return;
   }
   tbody.innerHTML = data.campos.map(c => {
@@ -224,6 +240,7 @@ function renderWeek(data) {
     const head = `<tr class="week-campo-row">
       <td><a href="${esc(campoHref)}">${esc(c.campo)}</a></td>
       <td class="num">${fmtCLP.format(c.total)}</td>
+      <td class="num week-delta">${changeBadge(c.total, c.anterior) || '—'}</td>
     </tr>`;
     const rows = c.contratistas.map(r => {
       const href = reportLink('/tarjas/detalle', w.inicio, last, {
@@ -232,10 +249,33 @@ function renderWeek(data) {
       return `<tr class="week-contratista-row">
         <td><a href="${esc(href)}">${esc(r.contratista)}</a></td>
         <td class="num">${fmtCLP.format(r.total)}</td>
+        <td class="num week-delta">${changeBadge(r.total, r.anterior) || (r.anterior ? '' : 'Nuevo')}</td>
       </tr>`;
     }).join('');
     return head + rows;
   }).join('');
+}
+
+function renderOdooIssues(rows) {
+  const box = document.getElementById('week-odoo');
+  if (!rows.length) {
+    box.hidden = true;
+    return;
+  }
+  document.getElementById('week-odoo-rows').innerHTML = rows.map(r => `<tr>
+      <td>${esc(r.campo)}</td>
+      <td>${esc(r.contratista)}</td>
+      <td>${esc(r.labor)}</td>
+      <td>${esc(r.cc)}</td>
+      <td><span class="cc-badge cc-badge-archived">${esc(r.motivo)}</span></td>
+      <td class="num">${fmtNum.format(r.filas)}</td>
+    </tr>`).join('');
+  box.hidden = false;
+}
+
+function fmtPrecio(list) {
+  if (!list || !list.length) return '—';
+  return list.map(p => fmtCLP.format(p)).join(' / ');
 }
 
 function renderCosecha(data) {
@@ -253,6 +293,8 @@ function renderCosecha(data) {
       <td style="font-weight:600">${esc(r.predio)}</td>
       <td class="num">${fmtNum.format(r.capachos)}</td>
       <td class="num">${fmtNum.format(r.personas)}</td>
+      <td class="num">${r.capachos_persona_dia == null ? '—' : fmtNum.format(r.capachos_persona_dia)}</td>
+      <td class="num" title="${r.precio_fecha ? 'Precio del ' + fmtDateFull(r.precio_fecha) : ''}">${fmtPrecio(r.precio_vigente)}</td>
       <td class="num">${fmtCLP.format(r.trato)}</td>
       <td class="num">${fmtCLP.format(r.piso)}</td>
     </tr>`).join('');

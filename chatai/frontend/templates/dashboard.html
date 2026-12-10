@@ -87,16 +87,28 @@
           <div class="kpi-value" id="week-anterior"></div>
           <div class="kpi-sub" id="week-anterior-sub"></div>
         </div>
+        <div class="week-kpi">
+          <div class="kpi-label">Proyección al martes</div>
+          <div class="kpi-value" id="week-proyeccion"></div>
+          <div class="kpi-sub" id="week-proyeccion-sub"></div>
+        </div>
       </div>
       <div class="week-days" id="week-days"></div>
       <table class="dash-table week-campos">
-        <thead><tr><th>Campo / contratista</th><th class="num">Costo empresa</th></tr></thead>
+        <thead><tr><th>Campo / contratista</th><th class="num">Costo empresa</th><th class="num">vs semana anterior</th></tr></thead>
         <tbody id="week-campos">
-          <tr><td colspan="2" class="loading-cell"><span class="spinner-inline"></span></td></tr>
+          <tr><td colspan="3" class="loading-cell"><span class="spinner-inline"></span></td></tr>
         </tbody>
       </table>
       <div class="week-footer">
         <a href="/tarjas/detalle" class="dash-card-link" id="week-detalle-link">Ver detalle operacional →</a>
+      </div>
+      <div class="week-odoo" id="week-odoo" hidden>
+        <h4>⚠ Antes del cierre: líneas que no entrarían al export Odoo</h4>
+        <table class="dash-table">
+          <thead><tr><th>Campo</th><th>Contratista</th><th>Labor</th><th>CC</th><th>Motivo</th><th class="num">Filas</th></tr></thead>
+          <tbody id="week-odoo-rows"></tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -111,6 +123,7 @@
       <table class="dash-table">
         <thead><tr>
           <th>Campo</th><th class="num">Capachos</th><th class="num">Personas</th>
+          <th class="num">Capachos por persona/día</th><th class="num">Precio vigente</th>
           <th class="num">Monto trato</th><th class="num">Piso</th>
         </tr></thead>
         <tbody id="cosecha-rows"></tbody>

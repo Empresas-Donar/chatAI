@@ -21,6 +21,7 @@ from fastapi.templating import Jinja2Templates
 
 from auth import require_auth
 from db import get_connection
+from controllers.purchase_orders_controller import _analytic_export_json
 from services import dashboard_semana
 from services.cosecha_rendimiento import query_detalle
 from tarjas_empresa import fold_costo_empresa, not_tractorista_sql
@@ -353,6 +354,7 @@ async def get_dashboard_week(
 
             campos = []
             cosecha = []
+            odoo = []
             if week["ultimo_dia"] is not None:
                 cur.execute(
                     f"""
@@ -364,7 +366,39 @@ async def get_dashboard_week(
                     """,
                     [week["inicio"], week["ultimo_dia"], *scope_params],
                 )
-                campos = dashboard_semana.by_campo(cur.fetchall())
+                current_rows = cur.fetchall()
+                cur.execute(
+                    f"""
+                    SELECT nombre_campo, contratista, tipo_pago,
+                           COALESCE(SUM(total_trabajado), 0)
+                    FROM appsheet.tarjas_pagos
+                    WHERE {where}
+                    GROUP BY 1, 2, 3
+                    """,
+                    [week["anterior_inicio"], week["anterior_ventana_termino"], *scope_params],
+                )
+                campos = dashboard_semana.by_campo(current_rows, cur.fetchall())
+
+                odoo_scope, odoo_params = _scope_sql(empresa, None)
+                if contratista:
+                    odoo_scope += ' AND "Vendedor" = %s'
+                    odoo_params.append(contratista)
+                cur.execute(
+                    f"""
+                    SELECT nombre_campo, "Vendedor",
+                           "Lineas del pedido/Producto/Nombre",
+                           "Lineas del pedido/Código de Distribución Analítica/Código",
+                           MAX("order_line/product_id"),
+                           MAX("order_line/analytic_distribution"),
+                           COUNT(*)
+                    FROM appsheet.tarjas_reporte_odoo
+                    WHERE fecha BETWEEN %s AND %s
+                      AND {not_tractorista_sql()}{odoo_scope}
+                    GROUP BY 1, 2, 3, 4
+                    """,
+                    [week["inicio"], week["ultimo_dia"], *odoo_params],
+                )
+                odoo = dashboard_semana.odoo_issues(cur.fetchall(), _analytic_export_json)
                 cosecha = dashboard_semana.cosecha_by_predio(
                     query_detalle(
                         cur,
@@ -379,6 +413,13 @@ async def get_dashboard_week(
 
     current = [r for r in daily_rows if r[0] >= week["inicio"]]
     previous = [r for r in daily_rows if r[0] < week["inicio"]]
+    acumulado = dashboard_semana.window_total(current, week["inicio"], week["ultimo_dia"])
+    prev_window = dashboard_semana.window_total(
+        previous, week["anterior_inicio"], week["anterior_ventana_termino"]
+    )
+    prev_total = dashboard_semana.window_total(
+        previous, week["anterior_inicio"], week["anterior_termino"]
+    )
     return {
         "semana": {
             k: (v.isoformat() if isinstance(v, datetime.date) else v)
@@ -386,15 +427,13 @@ async def get_dashboard_week(
         },
         "hoy": today.isoformat(),
         "dias": dashboard_semana.daily_columns(week, current),
-        "acumulado": dashboard_semana.window_total(
-            current, week["inicio"], week["ultimo_dia"]
-        ),
-        "anterior_misma_ventana": dashboard_semana.window_total(
-            previous, week["anterior_inicio"], week["anterior_ventana_termino"]
-        ),
-        "anterior_total": dashboard_semana.window_total(
-            previous, week["anterior_inicio"], week["anterior_termino"]
+        "acumulado": acumulado,
+        "anterior_misma_ventana": prev_window,
+        "anterior_total": prev_total,
+        "proyeccion": dashboard_semana.projection(
+            acumulado, prev_window, prev_total, week["transcurridos"]
         ),
         "campos": campos,
+        "odoo_pendientes": odoo,
         "cosecha": cosecha,
     }
