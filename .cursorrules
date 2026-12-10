@@ -48,6 +48,10 @@ Nueva página en `/tarjas`, `/dashboard`, `/reportes`, `/odoo`, `/despacho`: reu
 
 Detalle: `.cursor/rules/frontend-reportes.mdc`.
 
+## Git — solo por pull request
+
+`main` despliega a producción. Todo cambio va en una rama y entra por pull request. Prohibido commitear o pushear directo a `main` o `master`, aunque pidan "subirlo ya". El merge del PR es el único camino. Detalle: `.cursor/rules/pr-obligatorio.mdc`.
+
 ## Convenciones generales
 
 - **Código:** solo inglés (funciones, variables, clases, archivos, comentarios, logs, docstrings, commits). Prohibido un identificador en español: `motivo`/`enviado`/`grupo` son `reason`/`sent`/`group_id`. No mezclar español en una frase en inglés.

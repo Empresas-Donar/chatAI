@@ -290,6 +290,7 @@ Costo Empresa: Trato × 1.45 (+45 %). Al Día × 1.50 (+50 %). NUNCA invertir. �
 4. Funciones pequeñas y testeables
 5. No añadir manejo de errores para escenarios imposibles
 6. No abstraer prematuramente — si hay 3 líneas similares, no crear helper
+7. Todo cambio entra a `main` por pull request. Prohibido pushear o commitear directo en `main` o `master`. Detalle: `.cursor/rules/pr-obligatorio.mdc`
 
 ---
 
