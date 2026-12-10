@@ -311,8 +311,6 @@ a.week-day:hover { border-color: var(--primary); }
 }
 .week-odoo { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .week-odoo h4 { margin: 0 0 8px; font-size: 13px; color: #b91c1c; }
-.week-delta .up { color: #b91c1c; }
-.week-delta .down { color: #16a34a; }
 .week-odoo .cc-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: #fef2f2; color: #991b1b; }
 
 /* Contractor calendar */
@@ -333,3 +331,5 @@ a.week-day:hover { border-color: var(--primary); }
 .week-day .cal-dots { margin-top: 6px; }
 .cal-alerts:empty { display: none; }
 .week-days + .cal-alerts + .week-note { margin-bottom: 16px; }
+.cost-up { color: #b91c1c; font-weight: 600; }
+.cost-down { color: #16a34a; font-weight: 600; }

@@ -160,7 +160,8 @@ function reportLink(path, from, to, overrides) {
 function changeBadge(now, before) {
   if (!before) return '';
   const pct = (now - before) / before * 100;
-  const cls = pct >= 0 ? 'up' : 'down';
+  // Cost: going up is bad (red), going down is good (green).
+  const cls = pct >= 0 ? 'cost-up' : 'cost-down';
   const arrow = pct >= 0 ? '↑' : '↓';
   return `<span class="${cls}">${arrow} ${Math.abs(pct).toFixed(1)}%</span>`;
 }
@@ -397,7 +398,7 @@ function renderKPIs(data) {
   const prev = tp.total_anterior || 0;
   if (prev > 0) {
     const pctChange = ((tp.total_periodo - prev) / prev * 100).toFixed(1);
-    const cls = pctChange >= 0 ? 'up' : 'down';
+    const cls = pctChange >= 0 ? 'cost-up' : 'cost-down';
     const arrow = pctChange >= 0 ? '↑' : '↓';
     document.getElementById('kpi-total-trend').innerHTML =
       `<span class="${cls}">${arrow} ${Math.abs(pctChange)}%</span> vs período anterior`;
