@@ -1,0 +1,244 @@
+"""Issue 203: running Wednesday–Tuesday week on the dashboard; Chat IA under Utilidades.
+
+Tarjas money is Costo Empresa (Trato × 1.45, Al día × 1.50, others × 1.0).
+Harvest money is the piece rate and the daily floor, without those factors.
+
+Run:
+    cd chatai && pytest tests/test_203_dashboard_semana.py -v
+"""
+
+import asyncio
+import datetime
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+import controllers.dashboard_controller as dash  # noqa: E402
+from services import dashboard_semana as ds  # noqa: E402
+
+D = datetime.date
+
+
+# ── Week math ──────────────────────────────────────────────────────────
+
+def test_friday_shows_wednesday_to_tuesday_with_three_elapsed_days():
+    week = ds.close_week(D(2026, 12, 11), D(2026, 12, 11))
+    assert week["inicio"] == D(2026, 12, 9)
+    assert week["termino"] == D(2026, 12, 15)
+    assert week["transcurridos"] == 3
+    assert week["ultimo_dia"] == D(2026, 12, 11)
+    assert week["anterior_inicio"] == D(2026, 12, 2)
+    assert week["anterior_ventana_termino"] == D(2026, 12, 4)
+    assert week["anterior_termino"] == D(2026, 12, 8)
+
+
+def test_tuesday_has_all_seven_days():
+    week = ds.close_week(D(2026, 12, 15), D(2026, 12, 15))
+    assert week["inicio"] == D(2026, 12, 9)
+    assert week["transcurridos"] == 7
+    assert week["anterior_ventana_termino"] == week["anterior_termino"]
+
+
+def test_wednesday_restarts_the_week():
+    week = ds.close_week(D(2026, 12, 16), D(2026, 12, 16))
+    assert week["inicio"] == D(2026, 12, 16)
+    assert week["transcurridos"] == 1
+    assert week["anterior_inicio"] == D(2026, 12, 9)
+
+
+def test_past_week_is_full_and_future_week_is_empty():
+    assert ds.close_week(D(2026, 9, 4), D(2026, 12, 10))["transcurridos"] == 7
+    future = ds.close_week(D(2027, 1, 7), D(2026, 12, 10))
+    assert future["transcurridos"] == 0
+    assert future["ultimo_dia"] is None
+
+
+def test_daily_columns_leave_future_days_empty():
+    week = ds.close_week(D(2026, 12, 11), D(2026, 12, 11))
+    cols = ds.daily_columns(week, [(D(2026, 12, 9), "Trato", 100000)])
+    assert [c["dia"] for c in cols] == [1, 2, 3, 4, 5, 6, 7]
+    assert cols[0]["etiqueta"] == "Mié" and cols[6]["etiqueta"] == "Mar"
+    assert cols[0]["total"] == 145000.0
+    assert cols[1]["total"] == 0.0
+    assert all(c["futuro"] and c["total"] is None for c in cols[3:])
+
+
+# ── Money ──────────────────────────────────────────────────────────────
+
+def test_costo_empresa_factors_per_tipo():
+    rows = [
+        (D(2026, 12, 9), "Trato", 100000),
+        (D(2026, 12, 10), "Al Día", 100000),
+        (D(2026, 12, 11), "Bono", 100000),
+    ]
+    assert ds.window_total(rows, D(2026, 12, 9), D(2026, 12, 9)) == 145000.0
+    assert ds.window_total(rows, D(2026, 12, 10), D(2026, 12, 10)) == 150000.0
+    assert ds.window_total(rows, D(2026, 12, 11), D(2026, 12, 11)) == 100000.0
+    assert ds.window_total(rows, D(2026, 12, 9), D(2026, 12, 11)) == 395000.0
+    assert ds.window_total(rows, D(2026, 12, 9), None) == 0.0
+
+
+def test_by_campo_nests_contratistas():
+    rows = [
+        ("ZUÑIGA", "PLP", "Trato", 100000),
+        ("ZUÑIGA", "PLP", "Al Día", 100000),
+        ("ZUÑIGA", "GOMEZ", "Al Día", 10000),
+        ("BONHOMIA", "PLP", "Bono", 50000),
+    ]
+    out = ds.by_campo(rows)
+    assert [c["campo"] for c in out] == ["ZUÑIGA", "BONHOMIA"]
+    assert out[0]["total"] == 310000.0
+    assert out[0]["contratistas"] == [
+        {"contratista": "PLP", "total": 295000.0},
+        {"contratista": "GOMEZ", "total": 15000.0},
+    ]
+    assert out[1]["contratistas"] == [{"contratista": "PLP", "total": 50000.0}]
+
+
+def test_cosecha_counts_floor_once_and_people_once():
+    detalle = {"rows": [
+        # query_detalle rows: one per person and day; the floor is already once per day.
+        {"predio": "Zúñiga", "trabajador": "Ana", "rut": "11.111.111-1",
+         "capachos": 30, "trato": 30000, "piso": 15000},
+        {"predio": "Zúñiga", "trabajador": "Ana", "rut": "11111111-1",
+         "capachos": 10, "trato": 10000, "piso": 15000},
+        {"predio": "Zúñiga", "trabajador": "Luis", "rut": "",
+         "capachos": 5, "trato": 5000, "piso": 15000},
+    ]}
+    out = ds.cosecha_by_predio(detalle)
+    assert out == [{
+        "predio": "Zúñiga", "capachos": 45, "personas": 2,
+        "trato": 45000, "piso": 45000,
+    }]
+
+
+def test_no_scans_means_no_strip():
+    assert ds.cosecha_by_predio({"rows": []}) == []
+    assert ds.cosecha_by_predio({}) == []
+
+
+# ── Endpoint ───────────────────────────────────────────────────────────
+
+class _Cursor:
+    def __init__(self, results):
+        self.results = list(results)
+        self.calls = []
+
+    def execute(self, sql, params=None):
+        self.calls.append((sql, params))
+
+    def fetchall(self):
+        return self.results.pop(0)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class _Conn:
+    def __init__(self, cur):
+        self.cur = cur
+
+    def cursor(self):
+        return self.cur
+
+    def close(self):
+        pass
+
+
+class _FixedNow(datetime.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return datetime.datetime(2026, 12, 11, 10, 0, tzinfo=tz)
+
+
+def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
+    daily = [
+        (D(2026, 12, 2), "Trato", 100000),   # prev Wed
+        (D(2026, 12, 4), "Al Día", 100000),  # prev Fri
+        (D(2026, 12, 7), "Bono", 100000),    # prev Mon, outside same window
+        (D(2026, 12, 9), "Trato", 100000),
+        (D(2026, 12, 11), "Al Día", 100000),
+    ]
+    campos = [("ZUÑIGA", "PLP", "Trato", 100000), ("ZUÑIGA", "PLP", "Al Día", 100000)]
+    cur = _Cursor([daily, campos])
+    monkeypatch.setattr(dash, "get_connection", lambda: _Conn(cur))
+    monkeypatch.setattr(dash, "query_detalle", lambda *a, **k: {"rows": []})
+    monkeypatch.setattr(dash.datetime, "datetime", _FixedNow)
+
+    out = asyncio.run(dash.get_dashboard_week(fecha=None, empresa="ZUÑIGA", contratista=" "))
+
+    assert out["semana"]["inicio"] == "2026-12-09"
+    assert out["semana"]["ultimo_dia"] == "2026-12-11"
+    assert out["acumulado"] == 295000.0
+    assert out["anterior_misma_ventana"] == 295000.0
+    assert out["anterior_total"] == 395000.0
+    assert [d["total"] for d in out["dias"]] == [145000.0, 0.0, 150000.0, None, None, None, None]
+    assert out["campos"][0]["total"] == 295000.0
+    assert out["cosecha"] == []
+    for sql, params in cur.calls:
+        assert "LOWER(TRIM(tipo_pago)) = 'tractorista'" in sql
+        assert "estado = 'Aprobado'" in sql
+        assert "nombre_campo = %s" in sql
+        assert "contratista = %s" not in sql
+        assert "total_pagar" not in sql and "total_contratista" not in sql
+        assert params[-1] == "ZUÑIGA"
+
+
+# ── Entry, menu and JS ─────────────────────────────────────────────────
+
+def test_root_and_google_login_open_dashboard():
+    main = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
+    assert 'RedirectResponse(url="/dashboard", status_code=302)' in main
+    google = (ROOT / "backend" / "controllers" / "google_auth_controller.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'RedirectResponse(url="/chat"' not in google
+    assert 'RedirectResponse(url="/dashboard", status_code=302)' in google
+
+
+def test_chat_lives_under_utilidades():
+    base = (ROOT / "frontend" / "templates" / "base.html").read_text(encoding="utf-8")
+    menu = base[base.index("{% set nav_menu"):base.index("] %}")]
+    utilidades = menu[menu.index('"label": "Utilidades"'):]
+    assert '"admin_only": true' in utilidades
+    assert '{ "href": "/chat",               "label": "Chat IA" }' in utilidades
+    assert '"/chat/prompt-editor"' in utilidades
+    assert menu.count('"href": "/chat"') == 1
+
+
+def test_dashboard_has_no_presets_and_new_chart_title():
+    html = (ROOT / "frontend" / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    js = (ROOT / "frontend" / "static" / "dashboard.js").read_text(encoding="utf-8")
+    assert "preset-btn" not in html and "preset" not in js
+    assert "Pagos diarios" not in html and "Pagos diarios" not in js
+    assert ">Costo empresa</h3>" in html
+
+
+def test_js_running_week_and_default_detection():
+    js = (ROOT / "frontend" / "static" / "dashboard.js").read_text(encoding="utf-8")
+    gf = (ROOT / "frontend" / "static" / "global-filters.js").read_text(encoding="utf-8")
+    to_iso = js[js.index("function toISO"):js.index("let chartDaily")]
+    running = js[js.index("function runningWeekRange"):js.index("function initDateFilter")]
+    current = gf[gf.index("function _toLocalISO"):gf.index("function _readStored")]
+    script = to_iso + current + running + """
+const out = {
+  fri: runningWeekRange(new Date(2026, 11, 11)),
+  tue: runningWeekRange(new Date(2026, 11, 15)),
+  wed: runningWeekRange(new Date(2026, 11, 16)),
+};
+process.stdout.write(JSON.stringify(out));
+"""
+    out = json.loads(subprocess.check_output(["node", "-e", script], text=True))
+    assert out["fri"] == {"from": "2026-12-09", "to": "2026-12-15"}
+    assert out["tue"] == {"from": "2026-12-09", "to": "2026-12-15"}
+    assert out["wed"] == {"from": "2026-12-16", "to": "2026-12-22"}
+    # The closed-week default is untouched.
+    assert "getDay() !== 2" in gf

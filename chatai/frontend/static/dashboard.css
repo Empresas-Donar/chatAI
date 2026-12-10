@@ -38,29 +38,6 @@
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
 }
-.dash-filter-presets {
-  display: flex;
-  gap: 6px;
-  margin-left: 8px;
-}
-.preset-btn {
-  padding: 7px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: white;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.preset-btn:hover { background: #f1f5f9; color: var(--text); }
-.preset-btn.active {
-  background: var(--primary);
-  color: white;
-  border-color: var(--primary);
-}
-
 /* KPI cards row */
 .kpi-grid {
   display: grid;
@@ -286,3 +263,44 @@
 }
 .source-dot--ubibot  { background: #7c3aed; }
 .source-dot--wiseconn{ background: #1d4ed8; }
+
+/* Running close week */
+.week-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.week-kpi .kpi-value { font-size: 22px; }
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.week-day {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  min-height: 64px;
+}
+.week-day--future {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.week-day--today { border-color: var(--primary); }
+.week-day-label { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.week-day-date { font-size: 12px; color: var(--text-muted); }
+.week-day-total { font-size: 14px; font-weight: 700; margin-top: 4px; }
+.week-campos .week-campo-row td { font-weight: 700; background: #f8fafc; }
+.week-campos .week-contratista-row td:first-child { padding-left: 24px; }
+.week-campos a { color: inherit; text-decoration: none; }
+.week-campos a:hover { text-decoration: underline; }
+.week-footer { margin-top: 12px; text-align: right; }
+.week-note { margin: 10px 0 0; font-size: 12px; color: var(--text-muted); }
+@media (max-width: 900px) {
+  .week-kpis { grid-template-columns: 1fr; }
+  .week-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

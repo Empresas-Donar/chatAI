@@ -34,69 +34,75 @@ let chartDaily = null;
 let chartTipo = null;
 
 // ── Date filter setup ────────────────────────────────────────────────
+// currentWeekRange() stays the last closed week for every other report.
+// Here, when the bar only carries that default, the dashboard shows the
+// running Wednesday–Tuesday week instead, without saving it for other pages.
+function runningWeekRange(now) {
+  const today = now instanceof Date ? now : new Date();
+  const wed = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  while (wed.getDay() !== 3) wed.setDate(wed.getDate() - 1);
+  const tue = new Date(wed);
+  tue.setDate(wed.getDate() + 6);
+  return { from: toISO(wed), to: toISO(tue) };
+}
+
+function userPickedDates(from, to) {
+  if (!from || !to) return false;
+  if (typeof currentWeekRange !== 'function') return true;
+  const def = currentWeekRange();
+  return !(from === def.from && to === def.to);
+}
+
 function initDateFilter() {
   const fromEl = document.getElementById('fil-from');
   const toEl = document.getElementById('fil-to');
-  if (fromEl && fromEl.value && toEl && toEl.value) return;
-  if (typeof currentWeekRange !== 'function') return;
-  const w = currentWeekRange();
+  if (!fromEl || !toEl) return;
+  if (userPickedDates(fromEl.value, toEl.value)) return;
+  const w = runningWeekRange();
+  window.globalFilterDatesLocal = true;
   fromEl.value = w.from;
   toEl.value = w.to;
+  // Drop the default dates from the URL so the restore below keeps the running week.
+  const params = new URLSearchParams(location.search);
+  params.delete('fil-from');
+  params.delete('fil-to');
+  const qs = params.toString();
+  history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+  if (typeof decorateNavLinks === 'function') decorateNavLinks();
 }
 
-function getDateParams() {
-  const from = document.getElementById('fil-from').value;
-  const to   = document.getElementById('fil-to').value;
-  if (!from || !to) return '';
-  return `fecha_inicio=${from}&fecha_termino=${to}`;
-}
-
-function setPreset(days, btn) {
-  const now = new Date();
-  let from;
-
-  if (days === 30) {
-    from = new Date(now.getFullYear(), now.getMonth(), 1);
-  } else {
-    from = new Date(now);
-    from.setDate(from.getDate() - days + 1);
-  }
-
-  document.getElementById('fil-from').value = toISO(from);
-  document.getElementById('fil-to').value = toISO(now);
-  if (typeof saveGlobalFilters === 'function') saveGlobalFilters();
-
-  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-}
-
-document.querySelectorAll('.preset-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    setPreset(parseInt(btn.dataset.days, 10), btn);
-    if (typeof syncFiltersToURL === 'function') syncFiltersToURL([]);
-    loadDashboard();
-  });
-});
-
-document.getElementById('btn-apply-filter').addEventListener('click', () => {
-  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
-  if (typeof saveGlobalFilters === 'function') saveGlobalFilters();
-  if (typeof syncFiltersToURL === 'function') syncFiltersToURL([]);
-  loadDashboard();
-});
-
-// allow Enter key on date inputs
+// A date the user types is a real choice: it is saved like on other reports.
 document.querySelectorAll('#fil-from, #fil-to').forEach(el => {
+  el.addEventListener('change', () => { window.globalFilterDatesLocal = false; });
   el.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
-      document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+      window.globalFilterDatesLocal = false;
       loadDashboard();
     }
   });
 });
 
+function filterValue(id) {
+  const el = document.getElementById(id);
+  return el ? el.value : '';
+}
+
+function getDateParams() {
+  const params = new URLSearchParams();
+  const from = filterValue('fil-from');
+  const to = filterValue('fil-to');
+  if (from && to) {
+    params.set('fecha_inicio', from);
+    params.set('fecha_termino', to);
+  }
+  if (filterValue('fil-empresa')) params.set('empresa', filterValue('fil-empresa'));
+  if (filterValue('fil-contratista')) params.set('contratista', filterValue('fil-contratista'));
+  return params.toString();
+}
+
 // ── Load dashboard data ──────────────────────────────────────────────
 async function loadDashboard() {
+  const week = loadWeek().catch(e => console.error('Dashboard week error:', e));
   try {
     const params = getDateParams();
     const url = '/api/dashboard' + (params ? '?' + params : '');
@@ -114,6 +120,7 @@ async function loadDashboard() {
   } catch(e) {
     console.error('Dashboard load error:', e);
   }
+  await week;
 }
 
 function updateRangeLabels() {
@@ -122,7 +129,134 @@ function updateRangeLabels() {
   const label = `${fmtDateFull(from)} — ${fmtDateFull(to)}`;
   document.getElementById('badge-contratistas').textContent = label;
   document.getElementById('badge-labores').textContent = label;
-  document.getElementById('chart-daily-title').textContent = `Pagos diarios`;
+  document.getElementById('chart-daily-title').textContent = 'Costo empresa';
+}
+
+// ── Running close week panel ─────────────────────────────────────────
+function weekParams() {
+  const params = new URLSearchParams();
+  if (!window.globalFilterDatesLocal && filterValue('fil-to')) {
+    params.set('fecha', filterValue('fil-to'));
+  }
+  if (filterValue('fil-empresa')) params.set('empresa', filterValue('fil-empresa'));
+  if (filterValue('fil-contratista')) params.set('contratista', filterValue('fil-contratista'));
+  return params;
+}
+
+function reportLink(path, from, to, overrides) {
+  const params = new URLSearchParams();
+  const values = Object.assign({
+    'fil-empresa': filterValue('fil-empresa'),
+    'fil-contratista': filterValue('fil-contratista'),
+  }, overrides || {});
+  if (from && to) {
+    params.set('fil-from', from);
+    params.set('fil-to', to);
+  }
+  Object.entries(values).forEach(([k, v]) => { if (v) params.set(k, v); });
+  return `${path}?${params.toString()}`;
+}
+
+function changeBadge(now, before) {
+  if (!before) return '';
+  const pct = (now - before) / before * 100;
+  const cls = pct >= 0 ? 'up' : 'down';
+  const arrow = pct >= 0 ? '↑' : '↓';
+  return `<span class="${cls}">${arrow} ${Math.abs(pct).toFixed(1)}%</span>`;
+}
+
+let weekGen = 0;
+
+async function loadWeek() {
+  const gen = ++weekGen;
+  const qs = weekParams().toString();
+  const res = await fetch('/api/dashboard/semana' + (qs ? '?' + qs : ''));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (gen !== weekGen) return;
+  renderWeek(data);
+  renderCosecha(data);
+}
+
+function renderWeek(data) {
+  const w = data.semana;
+  const last = w.ultimo_dia;
+  document.getElementById('week-range').textContent =
+    `${fmtDateFull(w.inicio)} — ${fmtDateFull(w.termino)}`;
+
+  document.getElementById('week-acumulado').textContent = fmtCLP.format(data.acumulado);
+  document.getElementById('week-acumulado-sub').textContent = last
+    ? `Miércoles ${fmtDateFull(w.inicio)} a ${fmtDateFull(last)} · día ${w.transcurridos} de 7`
+    : 'La semana aún no empieza';
+
+  document.getElementById('week-ventana').textContent = fmtCLP.format(data.anterior_misma_ventana);
+  const change = changeBadge(data.acumulado, data.anterior_misma_ventana);
+  document.getElementById('week-ventana-sub').innerHTML = w.anterior_ventana_termino
+    ? `${fmtDateFull(w.anterior_inicio)} a ${fmtDateFull(w.anterior_ventana_termino)}` +
+      (change ? ` · ${change} esta semana` : '')
+    : '';
+
+  document.getElementById('week-anterior').textContent = fmtCLP.format(data.anterior_total);
+  document.getElementById('week-anterior-sub').textContent =
+    `${fmtDateFull(w.anterior_inicio)} a ${fmtDateFull(w.anterior_termino)}`;
+
+  document.getElementById('week-days').innerHTML = data.dias.map(d => {
+    const cls = ['week-day'];
+    if (d.futuro) cls.push('week-day--future');
+    if (d.fecha === data.hoy) cls.push('week-day--today');
+    const total = d.futuro ? '' : fmtCLP.format(d.total || 0);
+    return `<div class="${cls.join(' ')}">
+      <div class="week-day-label">Día ${d.dia} · ${esc(d.etiqueta)}</div>
+      <div class="week-day-date">${fmtDateFull(d.fecha)}</div>
+      <div class="week-day-total">${total}</div>
+    </div>`;
+  }).join('');
+
+  const tbody = document.getElementById('week-campos');
+  const detalle = document.getElementById('week-detalle-link');
+  detalle.setAttribute('href', reportLink('/tarjas/detalle', w.inicio, last));
+  if (!data.campos.length) {
+    tbody.innerHTML = '<tr><td colspan="2" class="loading-cell">Sin tarjas aprobadas en la semana</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.campos.map(c => {
+    const campoHref = reportLink('/tarjas/detalle', w.inicio, last, { 'fil-empresa': c.campo });
+    const head = `<tr class="week-campo-row">
+      <td><a href="${esc(campoHref)}">${esc(c.campo)}</a></td>
+      <td class="num">${fmtCLP.format(c.total)}</td>
+    </tr>`;
+    const rows = c.contratistas.map(r => {
+      const href = reportLink('/tarjas/detalle', w.inicio, last, {
+        'fil-empresa': c.campo, 'fil-contratista': r.contratista,
+      });
+      return `<tr class="week-contratista-row">
+        <td><a href="${esc(href)}">${esc(r.contratista)}</a></td>
+        <td class="num">${fmtCLP.format(r.total)}</td>
+      </tr>`;
+    }).join('');
+    return head + rows;
+  }).join('');
+}
+
+function renderCosecha(data) {
+  const strip = document.getElementById('cosecha-strip');
+  const rows = data.cosecha || [];
+  if (!rows.length) {
+    strip.hidden = true;
+    return;
+  }
+  const w = data.semana;
+  document.getElementById('cosecha-link').setAttribute(
+    'href', reportLink('/cosecha/detalle', w.inicio, w.ultimo_dia),
+  );
+  document.getElementById('cosecha-rows').innerHTML = rows.map(r => `<tr>
+      <td style="font-weight:600">${esc(r.predio)}</td>
+      <td class="num">${fmtNum.format(r.capachos)}</td>
+      <td class="num">${fmtNum.format(r.personas)}</td>
+      <td class="num">${fmtCLP.format(r.trato)}</td>
+      <td class="num">${fmtCLP.format(r.piso)}</td>
+    </tr>`).join('');
+  strip.hidden = false;
 }
 
 // ── KPI Cards ────────────────────────────────────────────────────────
@@ -168,7 +302,7 @@ function renderDailyChart(daily) {
     data: {
       labels: daily.map(d => fmtDate(d.dia)),
       datasets: [{
-        label: 'Total diario',
+        label: 'Costo empresa',
         data: daily.map(d => d.total),
         backgroundColor: '#3b82f6',
         borderRadius: 4,

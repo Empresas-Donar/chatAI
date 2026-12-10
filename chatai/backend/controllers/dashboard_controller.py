@@ -4,14 +4,16 @@ controllers/dashboard_controller.py
 HTTP layer for the Dashboard page.
 
 Routes:
-  GET  /                    → Dashboard UI
+  GET  /dashboard           → Dashboard UI (also where / and login land)
   GET  /api/dashboard       → Aggregated metrics for all modules
+  GET  /api/dashboard/semana → Running Wednesday–Tuesday close week
 """
 
 import datetime
 import decimal
 import logging
 import re
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
@@ -19,11 +21,15 @@ from fastapi.templating import Jinja2Templates
 
 from auth import require_auth
 from db import get_connection
+from services import dashboard_semana
+from services.cosecha_rendimiento import query_detalle
 from tarjas_empresa import fold_costo_empresa, not_tractorista_sql
 
 logger = logging.getLogger("controllers.dashboard")
 
 router = APIRouter(dependencies=[Depends(require_auth)])
+
+SANTIAGO = ZoneInfo("America/Santiago")
 
 _templates: Jinja2Templates = None
 
@@ -56,6 +62,24 @@ def _pagos_date_sql(fecha_inicio, fecha_termino):
     )
 
 
+def _blank(value):
+    text = (value or "").strip()
+    return text or None
+
+
+def _scope_sql(empresa, contratista):
+    """Same empresa / contratista match as Detalle operacional."""
+    filters, params = [], []
+    if empresa:
+        filters.append("nombre_campo = %s")
+        params.append(empresa)
+    if contratista:
+        filters.append("contratista = %s")
+        params.append(contratista)
+    sql = "".join(f" AND {f}" for f in filters)
+    return sql, params
+
+
 def _fold_by_key(rows, key):
     """rows: (key, tipo_pago, total_trabajado, extra...). Return dict key -> costo."""
     grouped = {}
@@ -86,6 +110,8 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 async def get_dashboard_data(
     fecha_inicio: str = Query(None),
     fecha_termino: str = Query(None),
+    empresa: str = Query(None),
+    contratista: str = Query(None),
 ):
     """Single endpoint that returns all dashboard metrics for a date range."""
     if fecha_inicio and not _DATE_RE.match(fecha_inicio):
@@ -101,10 +127,13 @@ async def get_dashboard_data(
     data = {}
     try:
         with conn.cursor() as cur:
+            scope_sql, scope_params = _scope_sql(_blank(empresa), _blank(contratista))
             date_filter, date_params = _pagos_date_sql(fecha_inicio, fecha_termino)
             pagos_scope = (
                 f"estado = 'Aprobado' AND {date_filter} AND {not_tractorista_sql()}"
+                f"{scope_sql}"
             )
+            date_params = date_params + scope_params
 
             # ── Tarjas summary for selected range (Costo Empresa) ─────
             cur.execute(
@@ -165,9 +194,10 @@ async def get_dashboard_data(
                 SELECT tipo_pago, COALESCE(SUM(total_trabajado), 0)
                 FROM appsheet.tarjas_pagos
                 WHERE estado = 'Aprobado' AND {prev_filter} AND {not_tractorista_sql()}
+                {scope_sql}
                 GROUP BY tipo_pago
                 """,
-                prev_params,
+                prev_params + scope_params,
             )
             data["tarjas_period"]["total_anterior"] = fold_costo_empresa(
                 cur.fetchall()
@@ -275,3 +305,96 @@ async def get_dashboard_data(
         conn.close()
 
     return data
+
+
+@router.get("/api/dashboard/semana")
+async def get_dashboard_week(
+    fecha: str = Query(None),
+    empresa: str = Query(None),
+    contratista: str = Query(None),
+):
+    """Running close week (Wednesday–Tuesday) that holds `fecha`, default today.
+
+    Tarjas: Costo Empresa per day, the same elapsed window of the previous
+    week, its full seven days, and campo → contratista. Harvest: capachos,
+    people, piece rate and floor per predio, only when there are scans.
+    """
+    if fecha and not _DATE_RE.match(fecha):
+        raise HTTPException(status_code=400, detail="fecha must be YYYY-MM-DD")
+    today = datetime.datetime.now(SANTIAGO).date()
+    anchor = datetime.date.fromisoformat(fecha) if fecha else today
+    week = dashboard_semana.close_week(anchor, today)
+    empresa = _blank(empresa)
+    contratista = _blank(contratista)
+
+    try:
+        conn = get_connection()
+    except Exception:
+        logger.exception("dashboard week connection failed")
+        raise HTTPException(status_code=503, detail="Error de conexión a la base de datos")
+
+    try:
+        with conn.cursor() as cur:
+            scope_sql, scope_params = _scope_sql(empresa, contratista)
+            where = (
+                "estado = 'Aprobado' AND fecha::date BETWEEN %s AND %s "
+                f"AND {not_tractorista_sql()}{scope_sql}"
+            )
+            cur.execute(
+                f"""
+                SELECT fecha::date, tipo_pago, COALESCE(SUM(total_trabajado), 0)
+                FROM appsheet.tarjas_pagos
+                WHERE {where}
+                GROUP BY 1, 2
+                """,
+                [week["anterior_inicio"], week["termino"], *scope_params],
+            )
+            daily_rows = cur.fetchall()
+
+            campos = []
+            cosecha = []
+            if week["ultimo_dia"] is not None:
+                cur.execute(
+                    f"""
+                    SELECT nombre_campo, contratista, tipo_pago,
+                           COALESCE(SUM(total_trabajado), 0)
+                    FROM appsheet.tarjas_pagos
+                    WHERE {where}
+                    GROUP BY 1, 2, 3
+                    """,
+                    [week["inicio"], week["ultimo_dia"], *scope_params],
+                )
+                campos = dashboard_semana.by_campo(cur.fetchall())
+                cosecha = dashboard_semana.cosecha_by_predio(
+                    query_detalle(
+                        cur,
+                        week["inicio"].isoformat(),
+                        week["ultimo_dia"].isoformat(),
+                        empresa=empresa,
+                        contratista=contratista,
+                    )
+                )
+    finally:
+        conn.close()
+
+    current = [r for r in daily_rows if r[0] >= week["inicio"]]
+    previous = [r for r in daily_rows if r[0] < week["inicio"]]
+    return {
+        "semana": {
+            k: (v.isoformat() if isinstance(v, datetime.date) else v)
+            for k, v in week.items()
+        },
+        "hoy": today.isoformat(),
+        "dias": dashboard_semana.daily_columns(week, current),
+        "acumulado": dashboard_semana.window_total(
+            current, week["inicio"], week["ultimo_dia"]
+        ),
+        "anterior_misma_ventana": dashboard_semana.window_total(
+            previous, week["anterior_inicio"], week["anterior_ventana_termino"]
+        ),
+        "anterior_total": dashboard_semana.window_total(
+            previous, week["anterior_inicio"], week["anterior_termino"]
+        ),
+        "campos": campos,
+        "cosecha": cosecha,
+    }
