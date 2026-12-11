@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS intranet.tarjas_editor_aprobado (
 
 INSERT INTO intranet.tarjas_editor_aprobado (correo) VALUES
     ('gestion@empresasdonar.cl'),
-    ('i@bedomax.com')
+    ('bedomax@gmail.com')
 ON CONFLICT (correo) DO NOTHING;
 
 -- Tabla de solo lectura para AppSheet, clave correo.
