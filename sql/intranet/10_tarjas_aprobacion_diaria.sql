@@ -107,3 +107,20 @@ CREATE TABLE IF NOT EXISTS intranet.tarjas_aprobacion_aviso (
 
 COMMENT ON TABLE intranet.tarjas_aprobacion_aviso IS
     'Recordatorio (mismo día, 12:00) y escalamiento al encargado (día siguiente) de un día sin aprobar.';
+
+-- Correos que pueden editar cualquier día aprobado de cualquier campo,
+-- además del encargado del campo.
+CREATE TABLE IF NOT EXISTS intranet.tarjas_editor_aprobado (
+    correo TEXT PRIMARY KEY,
+    CONSTRAINT intranet_tarjas_editor_aprobado_correo_chk CHECK (btrim(correo) <> '')
+);
+
+INSERT INTO intranet.tarjas_editor_aprobado (correo) VALUES
+    ('gestion@empresasdonar.cl'),
+    ('i@bedomax.com')
+ON CONFLICT (correo) DO NOTHING;
+
+-- Tabla de solo lectura para AppSheet, clave correo.
+CREATE OR REPLACE VIEW appsheet.tarjas_editor_aprobado AS
+SELECT lower(btrim(e."correo")) AS correo
+FROM intranet.tarjas_editor_aprobado e;

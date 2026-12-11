@@ -26,12 +26,15 @@ Con el interruptor apagado (por defecto) nada cambia: las 08:00 solo avisan cuan
 | 3 Zúñiga | operacioneszuniga@empresasdonar.cl |
 | 4 KONTROLAG | mgonzalez@kontrolag.cl |
 
+Además, en todos los campos: `gestion@empresasdonar.cl` e `i@bedomax.com` (`intranet.tarjas_editor_aprobado`).
+
 ## Bloqueo en AppSheet (se hace en el editor de AppSheet, no en este repositorio)
 
 La base no sabe qué usuario de AppSheet edita, así que el bloqueo va en la app.
 
 1. En la app de tarjas, Data → Tables → Add table → la misma fuente Postgres → `appsheet.tarjas_dia_aprobado`. Solo lectura. Clave `id`.
-2. En `tarjas_pagos`, Behavior → acción de sistema **Edit** → "Only if this condition is true":
+2. Agregar también `appsheet.tarjas_editor_aprobado` (solo lectura, clave `correo`). Son los correos que editan cualquier día aprobado: `gestion@empresasdonar.cl` e `i@bedomax.com`.
+3. En `tarjas_pagos`, Behavior → acción de sistema **Edit** → "Only if this condition is true":
 
 ```
 OR(
@@ -40,11 +43,12 @@ OR(
   ISBLANK(ANY(SELECT(tarjas_dia_aprobado[correo_encargado],
     AND([nombre_campo] = [_THISROW].[nombre_campo], [fecha] = DATE([_THISROW].[fecha]))))),
   USEREMAIL() = ANY(SELECT(tarjas_dia_aprobado[correo_encargado],
-    AND([nombre_campo] = [_THISROW].[nombre_campo], [fecha] = DATE([_THISROW].[fecha]))))
+    AND([nombre_campo] = [_THISROW].[nombre_campo], [fecha] = DATE([_THISROW].[fecha])))),
+  IN(LOWER(USEREMAIL()), tarjas_editor_aprobado[correo])
 )
 ```
 
-3. La misma condición en la acción de sistema **Delete**. Vale para tractoristas porque son filas de `tarjas_pagos` con `tipo_pago = Tractorista`; si se registran desde otra vista o formulario, aplicar la misma condición ahí.
+4. La misma condición en la acción de sistema **Delete**. Vale para tractoristas porque son filas de `tarjas_pagos` con `tipo_pago = Tractorista`; si se registran desde otra vista o formulario, aplicar la misma condición ahí.
 
 ## Webhook de Whapi (después del deploy)
 

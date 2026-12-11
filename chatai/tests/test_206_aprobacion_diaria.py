@@ -173,6 +173,8 @@ def test_sql_keeps_approval_out_of_tarjas_pagos():
     text = SQL.read_text(encoding="utf-8")
     assert "aprobacion_diaria BOOLEAN NOT NULL DEFAULT FALSE" in text
     assert "ON CONFLICT (id_campo) DO NOTHING" in text
+    assert "('gestion@empresasdonar.cl')" in text
+    assert "ON CONFLICT (correo) DO NOTHING" in text
     assert "UPDATE appsheet.tarjas_pagos" not in text
     assert "ALTER TABLE appsheet.tarjas_pagos" not in text
     # Fingerprint ignores estado: the weekly close flips it to Aprobado.
