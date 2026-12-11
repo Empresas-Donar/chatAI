@@ -243,3 +243,30 @@ def week_status(conn, start: date, end: date) -> list[dict]:
             }
         )
     return out
+
+
+def approval_enabled(conn) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            'SELECT coalesce("aprobacion_diaria", FALSE) FROM intranet.alerta WHERE "id" = %s',
+            (ALERT_ID,),
+        )
+        row = cur.fetchone()
+    return bool(row and row[0])
+
+
+def unapproved_by_farm(statuses: list[dict]) -> dict[str, list[date]]:
+    """Days still pending or changed after approving, by farm id."""
+    out: dict[str, list[date]] = {}
+    for row in statuses:
+        if row["estado"] in (STATUS_PENDING, STATUS_CHANGED):
+            out.setdefault(row["id_campo"], []).append(date.fromisoformat(row["fecha"]))
+    return {farm: sorted(days) for farm, days in out.items()}
+
+
+def close_note(days: list[date]) -> str:
+    """Line added to the Wednesday close message of one farm."""
+    if not days:
+        return "Todos los días de la semana quedaron aprobados en el WhatsApp."
+    listed = ", ".join(format_date(day) for day in days)
+    return f"⚠ Días sin aprobar en el WhatsApp: {listed}."

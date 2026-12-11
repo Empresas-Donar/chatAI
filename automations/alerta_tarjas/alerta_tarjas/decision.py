@@ -283,6 +283,11 @@ def dispatch_trial(group_id: str | None, today: date, send, body: str | None = N
 
 LOOKBACK_DAYS = 3
 APPROVAL_WORD = "APROBADO"
+APPROVAL_FOOTER = (
+    f"Para aprobar, cualquier integrante del grupo responde {APPROVAL_WORD}. "
+    "Después solo el encargado de campo puede cambiar estas tarjas."
+)
+BLOCK_SEPARATOR = "\n\n———\n\n"
 
 
 @dataclass(frozen=True)
@@ -379,6 +384,7 @@ def summary_message(
     day: date,
     rows: list[PaymentRow],
     recent_rows: list[PaymentRow],
+    footer: bool = True,
 ) -> str:
     """The 08:00 WhatsApp with the day's tarjas and the APROBADO ask."""
     contractors, tractors = summarize(rows)
@@ -408,9 +414,53 @@ def summary_message(
             lines.append(f"• {name}")
         for name in lost_tractors:
             lines.append(f"• {name} (tractorista)")
-    lines.append("")
-    lines.append(
-        f"Para aprobar, cualquier integrante del grupo responde {APPROVAL_WORD}. "
-        "Después solo el encargado de campo puede cambiar estas tarjas."
-    )
+    if footer:
+        lines.append("")
+        lines.append(APPROVAL_FOOTER)
     return "\n".join(lines)
+
+
+def combine_messages(blocks: list[str], approval: bool) -> str:
+    """One WhatsApp per group and morning. Days in order, the APROBADO ask once."""
+    text = BLOCK_SEPARATOR.join(block.strip() for block in blocks if block and block.strip())
+    if approval:
+        text += "\n\n" + APPROVAL_FOOTER
+    return text
+
+
+# 12:00 run. A day still pending on the morning it was sent gets a group
+# reminder. A day still pending after that morning goes to the farm manager.
+REMINDER = "recordatorio"
+ESCALATION = "escalado"
+
+
+@dataclass(frozen=True)
+class PendingDay:
+    day: date
+    sent_on: date
+
+
+def reminder_split(pending: list[PendingDay], today: date) -> tuple[list[date], list[date]]:
+    """(remind the group, escalate to the manager), each sorted."""
+    remind = sorted(item.day for item in pending if item.sent_on == today)
+    escalate = sorted(item.day for item in pending if item.sent_on < today)
+    return remind, escalate
+
+
+def _days_text(days: list[date]) -> str:
+    return " y del ".join(format_date(day) for day in days)
+
+
+def reminder_message(farm_name: str, days: list[date]) -> str:
+    return (
+        f"Recordatorio: faltan aprobar las tarjas de {farm_name} del {_days_text(days)}. "
+        f"Revisar el mensaje de las 08:00 y responder {APPROVAL_WORD}."
+    )
+
+
+def escalation_message(farm_name: str, days: list[date], to_group: bool) -> str:
+    head = "Encargado de campo: " if to_group else ""
+    return (
+        f"{head}las tarjas de {farm_name} del {_days_text(days)} siguen sin aprobar "
+        f"después de un día. Por favor revisarlas y que el grupo responda {APPROVAL_WORD}."
+    )

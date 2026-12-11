@@ -192,3 +192,43 @@ def test_schema_file_is_applied_by_app_and_job():
 def test_week_status_rejects_long_ranges():
     with pytest.raises(ValueError):
         daily_approval.week_status(None, date(2026, 12, 1), date(2027, 1, 15))
+
+
+def test_close_note_lists_unapproved_days_by_farm():
+    statuses = [
+        {"id_campo": "3", "fecha": "2026-12-02", "estado": "aprobado"},
+        {"id_campo": "3", "fecha": "2026-12-04", "estado": "cambio"},
+        {"id_campo": "3", "fecha": "2026-12-03", "estado": "por_aprobar"},
+        {"id_campo": "2", "fecha": "2026-12-03", "estado": "sin_tarjas"},
+    ]
+    pending = daily_approval.unapproved_by_farm(statuses)
+    assert pending == {"3": [date(2026, 12, 3), date(2026, 12, 4)]}
+    note = daily_approval.close_note(pending["3"])
+    assert "jueves 3 de diciembre de 2026, viernes 4 de diciembre de 2026" in note
+    assert "quedaron aprobados" in daily_approval.close_note([])
+
+
+def test_wednesday_close_appends_the_note_only_when_approval_is_on(monkeypatch):
+    root = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(root / "automations" / "alerta_reporte_contratistas"))
+    from alerta_reporte_contratistas import cli as weekly
+    from services.contractor_report_alert import Outbound
+
+    batches = [Outbound("3", ZUNIGA, "Buenos días", (), True, "enviado"),
+               Outbound("4", None, None, (), False, "sin_grupo")]
+
+    class Conn:
+        def rollback(self):
+            pass
+
+    monkeypatch.setattr(daily_approval, "approval_enabled", lambda conn: False)
+    assert weekly._with_approval_note(Conn(), batches, date(2026, 12, 2), date(2026, 12, 8)) == batches
+
+    monkeypatch.setattr(daily_approval, "approval_enabled", lambda conn: True)
+    monkeypatch.setattr(
+        daily_approval, "week_status",
+        lambda conn, start, end: [{"id_campo": "3", "fecha": "2026-12-03", "estado": "por_aprobar"}],
+    )
+    out = weekly._with_approval_note(Conn(), batches, date(2026, 12, 2), date(2026, 12, 8))
+    assert out[0].message.startswith("Buenos días\n\n⚠ Días sin aprobar")
+    assert out[1] == batches[1]

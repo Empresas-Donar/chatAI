@@ -85,3 +85,25 @@ JOIN appsheet.tarjas_campo c
   ON c."id_campo"::text = a."id_campo"
 LEFT JOIN intranet.encargado_campo e
   ON e."id_campo" = a."id_campo";
+
+-- Celular del encargado para escalar (56912345678). Vacío = el aviso va al
+-- grupo del campo dirigido al encargado.
+ALTER TABLE intranet.encargado_campo
+    ADD COLUMN IF NOT EXISTS telefono TEXT;
+
+-- Recordatorio de las 12:00 y escalamiento al encargado. Uno por campo, día y tipo.
+CREATE TABLE IF NOT EXISTS intranet.tarjas_aprobacion_aviso (
+    id_campo   TEXT NOT NULL,
+    fecha      DATE NOT NULL,
+    tipo       TEXT NOT NULL,
+    destino    TEXT,
+    mensaje    TEXT,
+    -- Hora de pared de America/Santiago, sin zona. No es UTC.
+    enviado_en TIMESTAMP NOT NULL,
+    PRIMARY KEY (id_campo, fecha, tipo),
+    CONSTRAINT intranet_tarjas_aprobacion_aviso_tipo_chk
+        CHECK (tipo IN ('recordatorio', 'escalado'))
+);
+
+COMMENT ON TABLE intranet.tarjas_aprobacion_aviso IS
+    'Recordatorio (mismo día, 12:00) y escalamiento al encargado (día siguiente) de un día sin aprobar.';

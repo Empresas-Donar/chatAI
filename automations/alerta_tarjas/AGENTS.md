@@ -14,6 +14,8 @@ No es Costo Empresa. No usa 1,45 ni 1,50. Cualquier estado de la tarja cuenta: b
 
 Con `intranet.alerta.aprobacion_diaria` prendida, un día con tarjas también se envía: la lista de contratistas y tractoristas, sin montos, y quién tenía tarjas en los 3 días anteriores y ese día no. Queda como `enviado` en `alerta_envio`. La respuesta `APROBADO` la recibe ChatAI (`/api/whapi/webhook/<secreto>`), no este job. Ver `specs/206-aprobacion-diaria-tarjas/spec.md`.
 
+Con el interruptor prendido, `run` manda un solo mensaje por grupo con todos los días pendientes (sin tarjas y con tarjas) y el pedido de APROBADO una vez. `reminder` es el cron de las 12:00 (`0 12 * * *`, mismo job con args `reminder`): recordatorio al grupo el mismo día y escalamiento al encargado al día siguiente, una vez cada uno (`intranet.tarjas_aprobacion_aviso`).
+
 ## Frontera
 
 - No importa `chatai`, `core` ni `tarjas_empresa`.

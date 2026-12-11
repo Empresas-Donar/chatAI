@@ -19,6 +19,7 @@ COPY sql/intranet/06_alerta_mensaje.sql /app/sql/intranet/06_alerta_mensaje.sql
 COPY sql/intranet/07_alerta_envio_unico.sql /app/sql/intranet/07_alerta_envio_unico.sql
 COPY sql/intranet/08_alerta_campos.sql /app/sql/intranet/08_alerta_campos.sql
 COPY sql/intranet/09_alerta_reporte_contratistas.sql /app/sql/intranet/09_alerta_reporte_contratistas.sql
+COPY sql/intranet/10_tarjas_aprobacion_diaria.sql /app/sql/intranet/10_tarjas_aprobacion_diaria.sql
 
 ENV TZ=America/Santiago
 ENV PYTHONUNBUFFERED=1

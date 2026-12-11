@@ -314,6 +314,72 @@
     });
   });
 
+  // Daily approval (#206): who approved each day of the running Wednesday–Tuesday week.
+  const approvalLabels = {
+    sin_tarjas: '—',
+    por_aprobar: 'Por aprobar',
+    aprobado: 'Aprobado',
+    cambio: 'Cambió después de aprobar',
+  };
+
+  function isoDay(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' +
+      String(d.getDate()).padStart(2, '0');
+  }
+
+  function uiDay(iso) {
+    const parts = iso.split('-');
+    return parts[2] + '/' + parts[1];
+  }
+
+  async function loadApprovals() {
+    const card = document.getElementById('al-aprob-card');
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    start.setDate(start.getDate() - ((start.getDay() + 4) % 7));  // back to Wednesday
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    const res = await fetch('/api/tarjas/aprobacion-diaria?desde=' + isoDay(start) + '&hasta=' + isoDay(end));
+    if (!res.ok) return;
+    const data = await res.json();
+    const days = [];
+    const farms = [];
+    const cells = {};
+    (data.dias || []).forEach(function (row) {
+      if (!days.includes(row.fecha)) days.push(row.fecha);
+      if (!farms.some(function (f) { return f.id === row.id_campo; })) {
+        farms.push({ id: row.id_campo, name: row.campo });
+      }
+      cells[row.id_campo + '|' + row.fecha] = row;
+    });
+    const head = document.getElementById('al-aprob-head');
+    head.replaceChildren(el('th', 'Campo'));
+    days.forEach(function (day) { head.appendChild(el('th', uiDay(day))); });
+    const tbody = document.getElementById('al-aprob');
+    tbody.replaceChildren();
+    const todayIso = isoDay(today);
+    farms.forEach(function (farm) {
+      const tr = document.createElement('tr');
+      tr.appendChild(el('td', farm.name || farm.id));
+      days.forEach(function (day) {
+        const row = cells[farm.id + '|' + day];
+        let text = day >= todayIso ? '' : approvalLabels[row.estado] || row.estado;
+        if (row.estado === 'aprobado' || row.estado === 'cambio') {
+          text += ' · ' + (row.aprobado_por || 'sin nombre') + ' ' + (row.aprobado_en || '');
+        }
+        const td = el('td', text);
+        td.className = 'al-aprob-' + row.estado;
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    document.getElementById('al-aprob-range').textContent =
+      uiDay(isoDay(start)) + ' al ' + uiDay(isoDay(end));
+    card.hidden = farms.length === 0;
+  }
+
+  loadApprovals().catch(function () {});
+
   load().catch(function () {
     statusEl.textContent = '';
     showError('No se pudo cargar la alerta.');

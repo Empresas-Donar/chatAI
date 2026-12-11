@@ -80,6 +80,17 @@
     <p id="al-status" class="al-status">Cargando…</p>
   </div>
 
+  <div class="table-card" id="al-aprob-card" hidden>
+    <div class="table-header">
+      <span>Aprobaciones de la semana</span>
+      <span class="count" id="al-aprob-range"></span>
+    </div>
+    <table class="tbl">
+      <thead><tr id="al-aprob-head"></tr></thead>
+      <tbody id="al-aprob"></tbody>
+    </table>
+  </div>
+
   <div class="table-card" id="al-hist-card" hidden>
     <div class="table-header">
       <span>Últimas revisiones</span>
@@ -251,6 +262,10 @@
 }
 .al-actions .btn-secondary { border: 1px solid var(--border); }
 .al-status { color: var(--text-muted); margin: 0; }
+.al-aprob-aprobado { color: #1a7f37; }
+.al-aprob-por_aprobar { color: #9a6700; font-weight: 600; }
+.al-aprob-cambio { color: #bc4c00; font-weight: 600; }
+.al-aprob-sin_tarjas { color: var(--text-muted); }
 .al-switch {
   display: flex;
   align-items: center;

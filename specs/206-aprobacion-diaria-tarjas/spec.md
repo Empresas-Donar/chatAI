@@ -8,6 +8,11 @@
 4. Si las filas cambian después de aprobar, el día queda `cambio`. Un nuevo `APROBADO` lo vuelve a aprobar.
 5. `GET /api/tarjas/aprobacion-diaria?desde=YYYY-MM-DD&hasta=YYYY-MM-DD` devuelve por campo y día: `sin_tarjas`, `por_aprobar`, `aprobado` o `cambio`. Es lo que pinta el calendario de la semana (PR #205) cuando se una.
 
+6. **Un solo mensaje por grupo.** Con el interruptor prendido, la alerta "no hay tarjas" (#197) y la lista para aprobar salen juntas: si el lunes revisa el sábado y el domingo, va un mensaje con los dos días y el pedido de APROBADO una sola vez.
+7. **Recordatorio y escalamiento** (`python -m alerta_tarjas reminder`, 12:00). Un día enviado esa mañana que sigue sin aprobar recibe un recordatorio en el grupo. Si pasa otro día, se avisa al encargado: a su celular si `intranet.encargado_campo.telefono` tiene uno, si no al grupo dirigido al encargado. Cada aviso sale una vez por campo y día (`intranet.tarjas_aprobacion_aviso`).
+8. **Quién aprobó.** Utilidades → Alertas muestra la tabla de la semana miércoles–martes: por campo y día, Aprobado con nombre y hora, Por aprobar, o Cambió después de aprobar. El calendario del dashboard (PR #205) usará la misma API.
+9. **Cierre del miércoles.** El mensaje del PDF semanal (#201) agrega por campo "⚠ Días sin aprobar en el WhatsApp: …" o "Todos los días de la semana quedaron aprobados".
+
 Con el interruptor apagado (por defecto) nada cambia: las 08:00 solo avisan cuando no hay tarjas y el webhook no aprueba nada.
 
 ## Encargados
@@ -50,9 +55,12 @@ OR(
 5. **Check webhook** y guardar.
 6. Prueba: escribir APROBADO en el grupo Alerta Fallos Automatizacion. No es un grupo de campo, así que no responde ni guarda nada; en los logs de Cloud Run tiene que verse la llamada con 200.
 
+## Horario del recordatorio (no lo crea GitHub)
+
+Cloud Scheduler `0 12 * * *` `America/Santiago`, mismo Cloud Run Job `alerta-tarjas-registro`, con argumentos `reminder` (override de args en la llamada `jobs:run`). Se crea con la configuración gcloud `donar`, igual que el de las 08:00.
+
 ## Fuera de este PR
 
 - Pintar los estados en el calendario del dashboard: va en cuanto se una el PR #205.
-- Avisar en el PDF semanal del miércoles (#201) los días sin aprobar.
-- Recordatorio de las 12:00 si sigue sin aprobar.
+- Domingos y feriados: siguen dependiendo de los días marcados por campo.
 - Silenciar un contratista desde el WhatsApp (hoy el silencio del calendario vive en el navegador).
