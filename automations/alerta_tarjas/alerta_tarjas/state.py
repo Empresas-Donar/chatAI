@@ -13,6 +13,7 @@ from psycopg2.extras import RealDictCursor
 
 from alerta_tarjas.decision import ALERT_ID
 from alerta_tarjas.decision import WEEKDAYS
+from alerta_tarjas.decision import PaymentRow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,6 +69,7 @@ def schema_files() -> list[Path]:
         "06_alerta_mensaje.sql",
         "07_alerta_envio_unico.sql",
         "08_alerta_campos.sql",
+        "10_tarjas_aprobacion_diaria.sql",
     )
     for parent in here.parents:
         folder = parent / "sql" / "intranet"
@@ -94,7 +96,7 @@ def ensure_schema(conn) -> None:
 
 _ALERT_COLUMNS = """
     "id", "nombre", "activo", "hora"::text AS hora,
-    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
+    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje", "aprobacion_diaria"
 """
 
 
@@ -272,3 +274,32 @@ def insert_send(
             ),
         )
     return row_id
+
+
+def payment_rows(conn, start: date, end: date) -> dict[tuple[str, date], list[PaymentRow]]:
+    """Rows from start to end, by (folded farm name, day). Any estado. No amounts."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT upper(btrim(unaccent(coalesce(p."nombre_campo", '')))),
+                   p."fecha"::date,
+                   coalesce(p."contratista", ''),
+                   coalesce(p."tipo_pago", ''),
+                   coalesce(p."trabajador", ''),
+                   coalesce(p."labor", ''),
+                   coalesce(p."horas_trabajadas", 0)::float8,
+                   CASE
+                       WHEN p."numero_personas"::text ~ '^\\s*[0-9]+([.,]0+)?\\s*$'
+                       THEN round(replace(btrim(p."numero_personas"::text), ',', '.')::numeric)::int
+                       ELSE 0
+                   END,
+                   coalesce(p."maquina"::text, '')
+            FROM appsheet.tarjas_pagos p
+            WHERE p."fecha"::date BETWEEN %s AND %s
+            """,
+            (start, end),
+        )
+        found: dict[tuple[str, date], list[PaymentRow]] = {}
+        for farm, day, *rest in cur.fetchall():
+            found.setdefault((farm, day), []).append(PaymentRow(*rest))
+    return found

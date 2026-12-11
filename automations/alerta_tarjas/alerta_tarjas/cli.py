@@ -19,6 +19,8 @@ from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import pending_dates
+from alerta_tarjas.decision import LOOKBACK_DAYS
+from alerta_tarjas.decision import summary_message
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
 from alerta_tarjas.state import connect
@@ -29,6 +31,7 @@ from alerta_tarjas.state import load_alerts
 from alerta_tarjas.state import load_farms
 from alerta_tarjas.state import load_group_ids
 from alerta_tarjas.state import lock_send
+from alerta_tarjas.state import payment_rows
 from alerta_tarjas.state import tarjas_names
 from alerta_tarjas.whapi import WhapiConfigError
 from alerta_tarjas.whapi import post_text
@@ -108,6 +111,9 @@ def execute_run() -> int:
                 continue
             for reviewed_on in sorted(by_day):
                 names = tarjas_names(conn, reviewed_on)
+                summary = None
+                if alert.get("aprobacion_diaria"):
+                    summary = _summary_builder(conn, reviewed_on)
                 actions = plan(
                     by_day[reviewed_on],
                     yesterday=reviewed_on,
@@ -117,6 +123,7 @@ def execute_run() -> int:
                         conn, alert_id, farm_id, day
                     ),
                     template=alert.get("mensaje"),
+                    summary=summary,
                 )
                 if _record(conn, alert_id, actions, reviewed_on, now):
                     failed = True
@@ -126,6 +133,20 @@ def execute_run() -> int:
         raise
     finally:
         conn.close()
+
+
+def _summary_builder(conn, day):
+    """summary(farm_name, day) for plan(). One read covers the day and the lookback."""
+    rows = payment_rows(conn, day - timedelta(days=LOOKBACK_DAYS), day)
+
+    def build(farm_name: str, reviewed_on) -> str:
+        key = fold_name(farm_name)
+        recent = []
+        for back in range(1, LOOKBACK_DAYS + 1):
+            recent.extend(rows.get((key, reviewed_on - timedelta(days=back)), []))
+        return summary_message(farm_name, reviewed_on, rows.get((key, reviewed_on), []), recent)
+
+    return build
 
 
 def _record(conn, alert_id: str, actions, reviewed_on, now) -> bool:

@@ -11,6 +11,8 @@
   const form = document.getElementById('al-switch');
   const activo = document.getElementById('al-activo');
   const activoText = document.getElementById('al-activo-text');
+  const approval = document.getElementById('al-aprobacion');
+  const approvalText = document.getElementById('al-aprobacion-text');
   const messageForm = document.getElementById('al-mensaje');
   const templateEl = document.getElementById('al-template');
   const previewEl = document.getElementById('al-preview');
@@ -155,6 +157,7 @@
     form.hidden = false;
     messageForm.hidden = false;
     setActivo(!!data.alerta.activo);
+    setApproval(!!data.alerta.aprobacion_diaria);
     templateEl.value = data.alerta.mensaje || '';
     renderPreview();
   }
@@ -212,7 +215,11 @@
     const alertRes = await fetch('/api/utilidades/alertas', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ activo: activo.checked, mensaje: templateEl.value }),
+      body: JSON.stringify({
+        activo: activo.checked,
+        mensaje: templateEl.value,
+        aprobacion_diaria: approval.checked,
+      }),
     });
     if (!alertRes.ok) {
       statusEl.textContent = '';
@@ -223,6 +230,7 @@
     const savedAlert = await alertRes.json();
     templateEl.value = savedAlert.mensaje || '';
     setActivo(!!savedAlert.activo);
+    setApproval(!!savedAlert.aprobacion_diaria);
     renderPreview();
 
     const rows = Array.from(body.querySelectorAll('tr'));
@@ -265,6 +273,15 @@
 
   activo.addEventListener('change', function () {
     setActivo(activo.checked);
+  });
+
+  function setApproval(on) {
+    approval.checked = !!on;
+    approvalText.textContent = on ? 'Aprobación diaria activada' : 'Aprobación diaria apagada';
+  }
+
+  approval.addEventListener('change', function () {
+    setApproval(approval.checked);
   });
 
   trialBtn.addEventListener('click', async function () {
