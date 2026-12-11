@@ -227,6 +227,8 @@ def calendar(week: dict, rows) -> dict:
             "futuro": not elapsed,
             "contratistas": present,
             "alertas": alerts,
+            # An elapsed day with no tarjas at all, in any estado.
+            "faltan_datos": elapsed and not present,
         })
     everyone = set(seen_in_week)
     for d in days:

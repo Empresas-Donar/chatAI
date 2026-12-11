@@ -73,7 +73,10 @@ function initDateFilter() {
 
 // A date the user types is a real choice: it is saved like on other reports.
 document.querySelectorAll('#fil-from, #fil-to').forEach(el => {
-  el.addEventListener('change', () => { window.globalFilterDatesLocal = false; });
+  el.addEventListener('change', () => {
+    window.globalFilterDatesLocal = false;
+    weekAnchor = null;
+  });
   el.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       window.globalFilterDatesLocal = false;
@@ -133,9 +136,19 @@ function updateRangeLabels() {
 }
 
 // ── Running close week panel ─────────────────────────────────────────
+// null = the week the bar points at; an ISO date = a week picked with the arrows.
+let weekAnchor = null;
+
+function shiftISO(iso, days) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return toISO(new Date(y, m - 1, d + days));
+}
+
 function weekParams() {
   const params = new URLSearchParams();
-  if (!window.globalFilterDatesLocal && filterValue('fil-to')) {
+  if (weekAnchor) {
+    params.set('fecha', weekAnchor);
+  } else if (!window.globalFilterDatesLocal && filterValue('fil-to')) {
     params.set('fecha', filterValue('fil-to'));
   }
   if (filterValue('fil-empresa')) params.set('empresa', filterValue('fil-empresa'));
@@ -245,10 +258,35 @@ async function loadWeek() {
   const data = await res.json();
   if (gen !== weekGen) return;
   lastWeekData = data;
+  renderWeekNav(data);
   renderCalendar(data);
   renderWeek(data);
   renderCosecha(data);
 }
+
+function renderWeekNav(data) {
+  const w = data.semana;
+  document.getElementById('week-title').textContent =
+    data.en_curso ? 'Semana de cierre en curso' : 'Semana de cierre';
+  document.getElementById('week-next').disabled = !!data.en_curso || w.transcurridos < 7;
+  document.getElementById('week-current').hidden = !weekAnchor;
+  document.getElementById('week-pdf').setAttribute(
+    'href', '/api/dashboard/semana/pdf?' + weekParams().toString(),
+  );
+}
+
+function moveWeek(days) {
+  if (!lastWeekData) return;
+  weekAnchor = shiftISO(lastWeekData.semana.inicio, days);
+  loadWeek().catch(e => console.error('Dashboard week error:', e));
+}
+
+document.getElementById('week-prev').addEventListener('click', () => moveWeek(-7));
+document.getElementById('week-next').addEventListener('click', () => moveWeek(7));
+document.getElementById('week-current').addEventListener('click', () => {
+  weekAnchor = null;
+  loadWeek().catch(e => console.error('Dashboard week error:', e));
+});
 
 function renderWeek(data) {
   const w = data.semana;
@@ -338,6 +376,7 @@ function renderWeekDays(data) {
       <div class="week-day-label">Día ${d.dia} · ${esc(d.etiqueta)}</div>${warn}
       <div class="week-day-date">${fmtDateFull(d.fecha)}</div>
       <div class="week-day-total">${total}</div>
+      ${c.faltan_datos ? '<span class="week-missing">Faltan datos</span>' : ''}
       <div class="cal-dots">${dots}</div>
     </${tag}>`;
   }).join('');

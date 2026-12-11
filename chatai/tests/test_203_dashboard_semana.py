@@ -169,6 +169,39 @@ def test_calendar_alerts_when_a_recent_contratista_stops():
     assert days[2]["alertas"] == ["GOMEZ"]   # Fri 11: GOMEZ worked Wed 9
     assert all(d["futuro"] and not d["alertas"] for d in days[3:])
     assert cal["contratistas"] == ["GOMEZ", "PLP", "ROJAS"]
+    assert [d["faltan_datos"] for d in days] == [False] * 7
+
+
+def test_calendar_flags_elapsed_days_without_tarjas():
+    week = ds.close_week(D(2026, 12, 11), D(2026, 12, 11))
+    cal = ds.calendar(week, [(D(2026, 12, 9), "PLP")])
+    assert [d["faltan_datos"] for d in cal["dias"]] == [
+        False, True, True, False, False, False, False,
+    ]
+
+
+def test_week_pdf_has_the_panel_numbers():
+    from services import dashboard_semana_pdf
+
+    week = ds.close_week(D(2026, 12, 11), D(2026, 12, 11))
+    cal = ds.calendar(week, [(D(2026, 12, 9), "PLP")])
+    data = {
+        "en_curso": True,
+        "semana": {k: (v.isoformat() if hasattr(v, "isoformat") else v)
+                   for k, v in week.items()},
+        "dias": ds.daily_columns(week, [(D(2026, 12, 9), "Trato", 100000)]),
+        "acumulado": 145000.0, "anterior_misma_ventana": 100000.0,
+        "anterior_total": 300000.0, "proyeccion": 435000,
+        "campos": ds.by_campo([("ZUÑIGA", "PLP <x>", "Trato", 100000)]),
+        "odoo_pendientes": [], "cosecha": [], "calendario": cal,
+    }
+    html = dashboard_semana_pdf.render(data, "ZUÑIGA", None, "")
+    assert "Semana de cierre en curso" in html
+    assert "09/12/2026 — 15/12/2026" in html
+    assert "$145.000" in html and "$435.000" in html
+    assert "Faltan datos" in html
+    assert "PLP &lt;x&gt;" in html and "PLP <x>" not in html
+    assert "Cosecha de la semana" not in html
 
 
 def test_no_scans_means_no_strip():
@@ -232,6 +265,7 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
 
     out = asyncio.run(dash.get_dashboard_week(fecha=None, empresa="ZUÑIGA", contratista=" "))
 
+    assert out["en_curso"] is True
     assert out["semana"]["inicio"] == "2026-12-09"
     assert out["semana"]["ultimo_dia"] == "2026-12-11"
     assert out["acumulado"] == 295000.0

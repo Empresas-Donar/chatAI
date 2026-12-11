@@ -333,3 +333,8 @@ a.week-day:hover { border-color: var(--primary); }
 .week-days + .cal-alerts + .week-note { margin-bottom: 16px; }
 .cost-up { color: #b91c1c; font-weight: 600; }
 .cost-down { color: #16a34a; font-weight: 600; }
+.week-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.week-nav-btn { font-size: 12px; border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; color: var(--text); text-decoration: none; }
+.week-nav-btn:disabled { opacity: .4; cursor: default; }
+.week-pdf { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.week-missing { display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 1px 6px; }

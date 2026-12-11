@@ -22,7 +22,8 @@ from fastapi.templating import Jinja2Templates
 from auth import require_auth
 from db import get_connection
 from controllers.purchase_orders_controller import _analytic_export_json
-from services import dashboard_semana
+from controllers.tarjas_controller import _logo_b64, _render_pdf
+from services import dashboard_semana, dashboard_semana_pdf
 from services.cosecha_rendimiento import query_detalle
 from tarjas_empresa import fold_costo_empresa, not_tractorista_sql
 
@@ -318,7 +319,27 @@ async def get_dashboard_week(
     empresa: str = Query(None),
     contratista: str = Query(None),
 ):
-    """Running close week (Wednesday–Tuesday) that holds `fecha`, default today.
+    """Close week (Wednesday–Tuesday) that holds `fecha`, default today."""
+    return _week_payload(fecha, empresa, contratista)
+
+
+@router.get("/api/dashboard/semana/pdf")
+async def get_dashboard_week_pdf(
+    fecha: str = Query(None),
+    empresa: str = Query(None),
+    contratista: str = Query(None),
+):
+    """The same close week panel as a PDF."""
+    data = _week_payload(fecha, empresa, contratista)
+    html = dashboard_semana_pdf.render(
+        data, _blank(empresa), _blank(contratista), _logo_b64()
+    )
+    filename = f"Semana de cierre {data['semana']['inicio']} a {data['semana']['termino']}.pdf"
+    return _render_pdf(html, filename)
+
+
+def _week_payload(fecha, empresa, contratista) -> dict:
+    """Close week (Wednesday–Tuesday) that holds `fecha`, default today.
 
     Tarjas: Costo Empresa per day, the same elapsed window of the previous
     week, its full seven days, and campo → contratista. Harvest: capachos,
@@ -444,6 +465,7 @@ async def get_dashboard_week(
         previous, week["anterior_inicio"], week["anterior_termino"]
     )
     return {
+        "en_curso": week["inicio"] <= today <= week["termino"],
         "semana": {
             k: (v.isoformat() if isinstance(v, datetime.date) else v)
             for k, v in week.items()

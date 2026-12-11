@@ -67,8 +67,14 @@
   <!-- ── Running close week (Wednesday–Tuesday) ────────────────────── -->
   <div class="dash-card dash-card--full week-panel" id="week-panel">
     <div class="dash-card-header">
-      <h3>Semana de cierre en curso</h3>
-      <span class="dash-card-badge" id="week-range">Miércoles a martes</span>
+      <h3 id="week-title">Semana de cierre en curso</h3>
+      <div class="week-nav">
+        <button type="button" class="week-nav-btn" id="week-prev">‹ Semana anterior</button>
+        <span class="dash-card-badge" id="week-range">Miércoles a martes</span>
+        <button type="button" class="week-nav-btn" id="week-next" disabled>Semana siguiente ›</button>
+        <button type="button" class="week-nav-btn" id="week-current" hidden>Volver a la semana en curso</button>
+        <a class="week-nav-btn week-pdf" id="week-pdf" href="/api/dashboard/semana/pdf" target="_blank" rel="noopener">Exportar PDF</a>
+      </div>
     </div>
     <div class="dash-card-body">
       <div class="week-kpis">

@@ -76,3 +76,6 @@ el dashboard igual propone la semana en curso.
 - **Campo y contratista vs semana anterior:** variación contra la misma ventana de la semana cerrada anterior.
 - **Cosecha:** capachos por persona y día, y precio del trato del último día con escaneos.
 - **Calendario por contratista** (dentro de las 7 casillas de la semana de cierre en curso): un punto de color por contratista con tarjas registradas ese día, en cualquier estado. Alerta ⚠ cuando un contratista tuvo tarjas en alguno de los 3 días anteriores y no tiene ese día. Las alertas se apagan con un interruptor o se silencian por contratista; la preferencia queda en el navegador (localStorage `donar.dashboard.alertas`).
+- **Semanas anteriores:** flechas ‹ › en el panel para ver semanas cerradas (miércoles a martes) sin tocar la barra global; "Volver a la semana en curso" regresa.
+- **Faltan datos:** un día ya transcurrido sin ninguna tarja registrada (cualquier estado) se marca en su casilla.
+- **Exportar PDF:** `GET /api/dashboard/semana/pdf` con los mismos parámetros; mismo contenido del panel (KPI, días, campo → contratista, export Odoo, cosecha).
