@@ -38,29 +38,6 @@
   border-color: var(--primary);
   box-shadow: 0 0 0 3px rgba(37,99,235,0.12);
 }
-.dash-filter-presets {
-  display: flex;
-  gap: 6px;
-  margin-left: 8px;
-}
-.preset-btn {
-  padding: 7px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: white;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-.preset-btn:hover { background: #f1f5f9; color: var(--text); }
-.preset-btn.active {
-  background: var(--primary);
-  color: white;
-  border-color: var(--primary);
-}
-
 /* KPI cards row */
 .kpi-grid {
   display: grid;
@@ -286,3 +263,78 @@
 }
 .source-dot--ubibot  { background: #7c3aed; }
 .source-dot--wiseconn{ background: #1d4ed8; }
+
+/* Running close week */
+.week-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.week-kpi .kpi-value { font-size: 22px; }
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.week-day {
+  display: block;
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  min-height: 88px;
+}
+a.week-day:hover { border-color: var(--primary); }
+.week-day--future {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-muted);
+}
+.week-day--today { border-color: var(--primary); }
+.week-day-label { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+.week-day-date { font-size: 12px; color: var(--text-muted); }
+.week-day-total { font-size: 14px; font-weight: 700; margin-top: 4px; }
+.week-campos .week-campo-row td { font-weight: 700; background: #f8fafc; }
+.week-campos .week-contratista-row td:first-child { padding-left: 24px; }
+.week-campos a { color: inherit; text-decoration: none; }
+.week-campos a:hover { text-decoration: underline; }
+.week-footer { margin-top: 12px; text-align: right; }
+.week-note { margin: 10px 0 0; font-size: 12px; color: var(--text-muted); }
+@media (max-width: 900px) {
+  .week-kpis { grid-template-columns: 1fr; }
+  .week-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.week-odoo { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.week-odoo h4 { margin: 0 0 8px; font-size: 13px; color: #b91c1c; }
+.week-odoo .cc-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; background: #fef2f2; color: #991b1b; }
+
+/* Contractor calendar */
+.cal-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; font-size: 12px; }
+.cal-legend span { display: flex; align-items: center; gap: 6px; }
+.cal-dots { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.cal-dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+.cal-warn { position: absolute; top: 6px; right: 8px; font-size: 12px; font-weight: 700; color: #b91c1c; }
+.cal-alerts { list-style: none; padding: 0; margin: 14px 0 0; font-size: 13px; }
+.cal-alerts li { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.cal-alert-date { background: #fde8e8; color: #b91c1c; border-radius: 10px; padding: 1px 8px; font-weight: 700; font-size: 11px; }
+.cal-mute { margin-left: auto; font-size: 11px; border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 2px 8px; cursor: pointer; color: var(--text-muted); }
+.cal-muted { margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+.cal-muted button { font-size: 11px; border: none; background: none; color: var(--primary); cursor: pointer; padding: 0 4px; }
+.week-cal-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.week-cal-bar .cal-legend { margin-bottom: 0; }
+.week-day .cal-dots { margin-top: 6px; }
+.cal-alerts:empty { display: none; }
+.week-days + .cal-alerts + .week-note { margin-bottom: 16px; }
+.cost-up { color: #b91c1c; font-weight: 600; }
+.cost-down { color: #16a34a; font-weight: 600; }
+.week-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.week-nav-btn { font-size: 12px; border: 1px solid var(--border); background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; color: var(--text); text-decoration: none; }
+.week-nav-btn:disabled { opacity: .4; cursor: default; }
+.week-pdf { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+.week-missing { display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 1px 6px; }

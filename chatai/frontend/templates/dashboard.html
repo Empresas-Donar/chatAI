@@ -4,12 +4,6 @@
 
 {% block page_filters %}
 <div class="global-filter-sep"></div>
-<div class="dash-filter-presets global-filter-actions" style="margin-left:0">
-  <button class="preset-btn" data-days="7">7 días</button>
-  <button class="preset-btn" data-days="14">14 días</button>
-  <button class="preset-btn" data-days="30">Este mes</button>
-  <button class="preset-btn" data-days="90">3 meses</button>
-</div>
 <div class="global-filter-actions">
   <button class="btn btn-primary btn-sm" id="btn-apply-filter">Aplicar</button>
 </div>
@@ -17,7 +11,7 @@
 
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="/static/dashboard.css?v={{ static_v }}" />
+<link rel="stylesheet" href="/static/dashboard.css?v={{ static_v }}&r=2" />
 {% endblock %}
 
 {% block body %}
@@ -28,13 +22,12 @@
     <p>Resumen operacional — Empresas Donar</p>
   </div>
 
-
   <!-- ── KPI Cards ─────────────────────────────────────────────────── -->
   <div class="kpi-grid" id="kpi-grid">
     <div class="kpi-card">
       <div class="kpi-icon kpi-icon--money">$</div>
       <div class="kpi-body">
-        <div class="kpi-label" id="kpi-total-label">Total del período</div>
+        <div class="kpi-label" id="kpi-total-label">Costo empresa del período</div>
         <div class="kpi-value" id="kpi-total-mes"><span class="spinner-inline"></span></div>
         <div class="kpi-sub" id="kpi-total-trend"></div>
       </div>
@@ -71,12 +64,97 @@
     </div>
   </div>
 
+  <!-- ── Running close week (Wednesday–Tuesday) ────────────────────── -->
+  <div class="dash-card dash-card--full week-panel" id="week-panel">
+    <div class="dash-card-header">
+      <h3 id="week-title">Semana de cierre en curso</h3>
+      <div class="week-nav">
+        <button type="button" class="week-nav-btn" id="week-prev">‹ Semana anterior</button>
+        <span class="dash-card-badge" id="week-range">Miércoles a martes</span>
+        <button type="button" class="week-nav-btn" id="week-next" disabled>Semana siguiente ›</button>
+        <button type="button" class="week-nav-btn" id="week-current" hidden>Volver a la semana en curso</button>
+        <a class="week-nav-btn week-pdf" id="week-pdf" href="/api/dashboard/semana/pdf" target="_blank" rel="noopener">Exportar PDF</a>
+      </div>
+    </div>
+    <div class="dash-card-body">
+      <div class="week-kpis">
+        <div class="week-kpi">
+          <div class="kpi-label">Costo empresa acumulado (registrado)</div>
+          <div class="kpi-value" id="week-acumulado"><span class="spinner-inline"></span></div>
+          <div class="kpi-sub" id="week-acumulado-sub"></div>
+        </div>
+        <div class="week-kpi">
+          <div class="kpi-label">Semana anterior, misma ventana</div>
+          <div class="kpi-value" id="week-ventana"></div>
+          <div class="kpi-sub" id="week-ventana-sub"></div>
+        </div>
+        <div class="week-kpi">
+          <div class="kpi-label">Semana cerrada anterior (7 días)</div>
+          <div class="kpi-value" id="week-anterior"></div>
+          <div class="kpi-sub" id="week-anterior-sub"></div>
+        </div>
+        <div class="week-kpi">
+          <div class="kpi-label">Proyección al martes</div>
+          <div class="kpi-value" id="week-proyeccion"></div>
+          <div class="kpi-sub" id="week-proyeccion-sub"></div>
+        </div>
+      </div>
+      <div class="week-cal-bar">
+        <div class="cal-legend" id="cal-legend"></div>
+        <label class="cal-toggle">
+          <input type="checkbox" id="cal-alerts-on" checked />
+          Alertas: trabajó en los 3 días anteriores y no tiene tarjas
+        </label>
+      </div>
+      <div class="week-days" id="week-days"></div>
+      <ul class="cal-alerts" id="cal-alerts"></ul>
+      <p class="week-note">Cada punto es un contratista con tarjas registradas ese día, aprobadas o no. Clic en un día abre el detalle operacional de esa fecha.</p>
+      <table class="dash-table week-campos">
+        <thead><tr><th>Campo / contratista</th><th class="num">Costo empresa</th><th class="num">vs semana anterior</th></tr></thead>
+        <tbody id="week-campos">
+          <tr><td colspan="3" class="loading-cell"><span class="spinner-inline"></span></td></tr>
+        </tbody>
+      </table>
+      <p class="week-note">Suma todas las tarjas registradas, aprobadas o no. El detalle operacional muestra solo las aprobadas, así que cuadra después de la aprobación del miércoles.</p>
+      <div class="week-footer">
+        <a href="/tarjas/detalle" class="dash-card-link" id="week-detalle-link">Ver detalle operacional →</a>
+      </div>
+      <div class="week-odoo" id="week-odoo" hidden>
+        <h4>⚠ Antes del cierre: líneas que no entrarían al export Odoo</h4>
+        <table class="dash-table">
+          <thead><tr><th>Campo</th><th>Contratista</th><th>Labor</th><th>CC</th><th>Motivo</th><th class="num">Filas</th></tr></thead>
+          <tbody id="week-odoo-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Harvest strip: only when the week has scans ────────────────── -->
+  <div class="dash-card dash-card--full" id="cosecha-strip" hidden>
+    <div class="dash-card-header">
+      <h3>Cosecha de la semana</h3>
+      <a href="/cosecha/detalle" class="dash-card-link" id="cosecha-link">Ver detalle de cosecha →</a>
+    </div>
+    <div class="dash-card-body">
+      <table class="dash-table">
+        <thead><tr>
+          <th>Campo</th><th class="num">Capachos</th><th class="num">Personas</th>
+          <th class="num">Capachos por persona/día</th><th class="num">Precio vigente</th>
+          <th class="num">Monto trato</th><th class="num">Piso</th>
+        </tr></thead>
+        <tbody id="cosecha-rows"></tbody>
+      </table>
+      <p class="week-note">Montos de cosecha en CLP del trato y piso diario. No se suman al Costo empresa de tarjas.</p>
+    </div>
+  </div>
+
+
   <!-- ── Charts row ────────────────────────────────────────────────── -->
   <div class="dash-grid-2">
 
     <div class="dash-card">
       <div class="dash-card-header">
-        <h3 id="chart-daily-title">Pagos diarios</h3>
+        <h3 id="chart-daily-title">Costo empresa</h3>
       </div>
       <div class="dash-card-body chart-container">
         <canvas id="chart-daily"></canvas>
@@ -147,5 +225,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/dashboard.js?v={{ static_v }}&r=2"></script>
+<script src="/static/dashboard.js?v={{ static_v }}&r=3"></script>
 {% endblock %}
