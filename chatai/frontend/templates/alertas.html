@@ -28,6 +28,12 @@
       <span class="al-toggle-track" aria-hidden="true"></span>
       <span id="al-activo-text">Activada</span>
     </label>
+    <label class="al-toggle">
+      <input id="al-aprobacion" type="checkbox" />
+      <span class="al-toggle-track" aria-hidden="true"></span>
+      <span id="al-aprobacion-text">Aprobación diaria apagada</span>
+    </label>
+    <p class="al-panel-lead">Con la aprobación diaria, el día con tarjas también recibe a las 08:00 la lista de contratistas y tractoristas. Cualquier integrante responde APROBADO. Después solo el encargado de campo puede cambiar esas tarjas en AppSheet.</p>
   </form>
 
   <form id="al-mensaje" class="table-card al-mensaje" onsubmit="return false" hidden>
@@ -72,6 +78,17 @@
     <button type="button" class="btn btn-primary" id="al-save" disabled>Guardar</button>
     <button type="button" class="btn btn-secondary" id="al-prueba" disabled>Enviar prueba</button>
     <p id="al-status" class="al-status">Cargando…</p>
+  </div>
+
+  <div class="table-card" id="al-aprob-card" hidden>
+    <div class="table-header">
+      <span>Aprobaciones de la semana</span>
+      <span class="count" id="al-aprob-range"></span>
+    </div>
+    <table class="tbl">
+      <thead><tr id="al-aprob-head"></tr></thead>
+      <tbody id="al-aprob"></tbody>
+    </table>
   </div>
 
   <div class="table-card" id="al-hist-card" hidden>
@@ -245,6 +262,10 @@
 }
 .al-actions .btn-secondary { border: 1px solid var(--border); }
 .al-status { color: var(--text-muted); margin: 0; }
+.al-aprob-aprobado { color: #1a7f37; }
+.al-aprob-por_aprobar { color: #9a6700; font-weight: 600; }
+.al-aprob-cambio { color: #bc4c00; font-weight: 600; }
+.al-aprob-sin_tarjas { color: var(--text-muted); }
 .al-switch {
   display: flex;
   align-items: center;

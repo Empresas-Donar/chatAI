@@ -49,6 +49,7 @@ import controllers.tractores_controller as tractores
 import controllers.alertas_controller as alertas
 import controllers.reporte_contratistas_controller as reporte_contratistas
 import controllers.reports_controller as reports
+import controllers.daily_approval_controller as daily_approval
 
 logging.basicConfig(
     level=logging.INFO,
@@ -183,6 +184,9 @@ app.include_router(tractores.router,       dependencies=_auth)
 app.include_router(alertas.router,         dependencies=_auth)
 app.include_router(reporte_contratistas.router, dependencies=_auth)
 app.include_router(reports.router,         dependencies=_auth)
+app.include_router(daily_approval.router,  dependencies=_auth)
+# Whapi posts here without a session. The path secret is the gate.
+app.include_router(daily_approval.webhook_router)
 
 
 @app.get("/", dependencies=_auth)

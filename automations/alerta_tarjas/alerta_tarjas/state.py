@@ -13,6 +13,7 @@ from psycopg2.extras import RealDictCursor
 
 from alerta_tarjas.decision import ALERT_ID
 from alerta_tarjas.decision import WEEKDAYS
+from alerta_tarjas.decision import PaymentRow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -68,6 +69,7 @@ def schema_files() -> list[Path]:
         "06_alerta_mensaje.sql",
         "07_alerta_envio_unico.sql",
         "08_alerta_campos.sql",
+        "10_tarjas_aprobacion_diaria.sql",
     )
     for parent in here.parents:
         folder = parent / "sql" / "intranet"
@@ -94,7 +96,7 @@ def ensure_schema(conn) -> None:
 
 _ALERT_COLUMNS = """
     "id", "nombre", "activo", "hora"::text AS hora,
-    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
+    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje", "aprobacion_diaria"
 """
 
 
@@ -272,3 +274,101 @@ def insert_send(
             ),
         )
     return row_id
+
+
+def payment_rows(conn, start: date, end: date) -> dict[tuple[str, date], list[PaymentRow]]:
+    """Rows from start to end, by (folded farm name, day). Any estado. No amounts."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT upper(btrim(unaccent(coalesce(p."nombre_campo", '')))),
+                   p."fecha"::date,
+                   coalesce(p."contratista", ''),
+                   coalesce(p."tipo_pago", ''),
+                   coalesce(p."trabajador", ''),
+                   coalesce(p."labor", ''),
+                   coalesce(p."horas_trabajadas", 0)::float8,
+                   CASE
+                       WHEN p."numero_personas"::text ~ '^\\s*[0-9]+([.,]0+)?\\s*$'
+                       THEN round(replace(btrim(p."numero_personas"::text), ',', '.')::numeric)::int
+                       ELSE 0
+                   END,
+                   coalesce(p."maquina"::text, '')
+            FROM appsheet.tarjas_pagos p
+            WHERE p."fecha"::date BETWEEN %s AND %s
+            """,
+            (start, end),
+        )
+        found: dict[tuple[str, date], list[PaymentRow]] = {}
+        for farm, day, *rest in cur.fetchall():
+            found.setdefault((farm, day), []).append(PaymentRow(*rest))
+    return found
+
+
+# 12:00 reminder (issue #206). A day is pending when its 08:00 message went
+# out, it has tarjas, and it has no approval or its rows changed after one.
+PENDING_SQL = """
+WITH sent AS (
+    SELECT e."fecha_revisada" AS fecha, min(e."enviado_en")::date AS sent_on
+    FROM intranet.alerta_envio e
+    WHERE e."alerta_id" = %s
+      AND e."id_campo" = %s
+      AND e."motivo" = 'enviado'
+      AND e."fecha_revisada" >= %s
+    GROUP BY e."fecha_revisada"
+)
+SELECT s.fecha, s.sent_on
+FROM sent s
+LEFT JOIN intranet.tarjas_aprobacion_diaria a
+  ON a."id_campo" = %s AND a."fecha" = s.fecha
+WHERE EXISTS (
+        SELECT 1
+        FROM appsheet.tarjas_pagos p
+        WHERE p."fecha"::date = s.fecha
+          AND upper(btrim(unaccent(coalesce(p."nombre_campo", ''))))
+            = upper(btrim(unaccent(coalesce(%s, ''))))
+      )
+  AND (a."huella" IS NULL OR a."huella" <> intranet.tarjas_huella_dia(%s, s.fecha))
+  AND NOT EXISTS (
+        SELECT 1
+        FROM intranet.tarjas_aprobacion_aviso v
+        WHERE v."id_campo" = %s AND v."fecha" = s.fecha AND v."tipo" = %s
+      )
+ORDER BY s.fecha
+"""
+
+
+def pending_days(conn, alert_id: str, farm_id: str, farm_name: str, since: date, kind: str):
+    """Pending days of one farm without a notice of that kind yet."""
+    from alerta_tarjas.decision import PendingDay
+
+    with conn.cursor() as cur:
+        cur.execute(
+            PENDING_SQL,
+            (alert_id, farm_id, since, farm_id, farm_name, farm_name, farm_id, kind),
+        )
+        return [PendingDay(day, sent_on) for day, sent_on in cur.fetchall()]
+
+
+def manager_phone(conn, farm_id: str) -> str | None:
+    with conn.cursor() as cur:
+        cur.execute(
+            'SELECT "telefono" FROM intranet.encargado_campo WHERE "id_campo" = %s',
+            (farm_id,),
+        )
+        row = cur.fetchone()
+    phone = (row[0] or "").strip() if row else ""
+    return phone or None
+
+
+def insert_notice(conn, *, farm_id: str, day: date, kind: str, to: str, message: str, sent_at: datetime) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO intranet.tarjas_aprobacion_aviso (
+                "id_campo", "fecha", "tipo", "destino", "mensaje", "enviado_en"
+            ) VALUES (%s, %s, %s, %s, %s, %s AT TIME ZONE 'America/Santiago')
+            ON CONFLICT ("id_campo", "fecha", "tipo") DO NOTHING
+            """,
+            (farm_id, day, kind, to, message, sent_at),
+        )

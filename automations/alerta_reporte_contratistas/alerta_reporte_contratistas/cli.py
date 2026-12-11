@@ -17,6 +17,7 @@ _JOB_SQL = (
     "07_alerta_envio_unico.sql",
     "08_alerta_campos.sql",
     "09_alerta_reporte_contratistas.sql",
+    "10_tarjas_aprobacion_diaria.sql",
 )
 
 
@@ -94,6 +95,29 @@ def _now() -> datetime:
     return datetime.now(SANTIAGO)
 
 
+def _with_approval_note(conn, batches, start, end):
+    """Daily approval on (#206): the close message says which days stayed unapproved."""
+    from dataclasses import replace
+
+    from services import daily_approval
+
+    try:
+        if not daily_approval.approval_enabled(conn):
+            return batches
+        pending = daily_approval.unapproved_by_farm(daily_approval.week_status(conn, start, end))
+    except Exception:
+        conn.rollback()
+        log.exception("approval status skipped")
+        return batches
+    out = []
+    for batch in batches:
+        if batch.send and batch.message:
+            note = daily_approval.close_note(pending.get(batch.farm_id, []))
+            batch = replace(batch, message=f"{batch.message}\n\n{note}")
+        out.append(batch)
+    return out
+
+
 def execute_run() -> int:
     _prepare_path()
     from services.contractor_report_alert import ALERT_ID
@@ -165,6 +189,7 @@ def execute_run() -> int:
         if not batches:
             log.info("nothing to send")
             return 0
+        batches = _with_approval_note(conn, batches, start, end)
         try:
             guard_before_send(batches, trial=False, blocked=blocked)
         except WhapiConfigError as exc:
