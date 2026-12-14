@@ -2,7 +2,7 @@
 
 ## Qué hace
 
-La alerta de las 08:00 (#197) avisa al grupo del campo cuando el día anterior no tiene ninguna tarja. El mensaje guardado en Utilidades → Alertas ya usa `{fecha}` y `{campo}`. Este cambio agrega `{contratista}`. No hay interruptor ni columna nueva: la opción es el mensaje.
+La alerta de las 08:00 (#197) avisa al grupo del campo cuando el día anterior no tiene ninguna tarja. El mensaje guardado en Utilidades → Alertas ya usa `{fecha}` y `{campo}`. Este cambio agrega `{contratista}`. No hay columna nueva: la opción es el mensaje. El interruptor **Listado de contratistas** de esa pantalla solo agrega `{contratista}` al final del texto (activado) o lo saca (apagado); se guarda con Guardar. Si se escribe el tag a mano, el interruptor se ve activado.
 
 ```
 Alerta tarjas registro. El {fecha} en {campo} no hay tarjas de:

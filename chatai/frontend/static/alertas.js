@@ -11,6 +11,9 @@
   const form = document.getElementById('al-switch');
   const activo = document.getElementById('al-activo');
   const activoText = document.getElementById('al-activo-text');
+  const listToggle = document.getElementById('al-contratista');
+  const listToggleText = document.getElementById('al-contratista-text');
+  const CONTRACTOR_TAG = '{contratista}';
   const messageForm = document.getElementById('al-mensaje');
   const templateEl = document.getElementById('al-template');
   const previewEl = document.getElementById('al-preview');
@@ -160,6 +163,7 @@
     messageForm.hidden = false;
     setActivo(!!data.alerta.activo);
     templateEl.value = data.alerta.mensaje || '';
+    syncListToggle();
     renderPreview();
   }
 
@@ -228,6 +232,7 @@
     }
     const savedAlert = await alertRes.json();
     templateEl.value = savedAlert.mensaje || '';
+    syncListToggle();
     setActivo(!!savedAlert.activo);
     renderPreview();
 
@@ -256,7 +261,29 @@
     reloadHistory();
   }
 
-  templateEl.addEventListener('input', renderPreview);
+  // The switch only edits the saved text: on adds {contratista}, off removes it.
+  function syncListToggle() {
+    const on = (templateEl.value || '').includes(CONTRACTOR_TAG);
+    listToggle.checked = on;
+    listToggleText.textContent = on ? 'Listado de contratistas activado' : 'Listado de contratistas apagado';
+  }
+
+  listToggle.addEventListener('change', function () {
+    let text = templateEl.value || '';
+    if (listToggle.checked && !text.includes(CONTRACTOR_TAG)) {
+      text = text.replace(/\s+$/, '') + '\n' + CONTRACTOR_TAG;
+    } else if (!listToggle.checked) {
+      text = text.replace(/\n?[ \t]*\{contratista\}[ \t]*/g, '').replace(/\s+$/, '');
+    }
+    templateEl.value = text;
+    syncListToggle();
+    renderPreview();
+  });
+
+  templateEl.addEventListener('input', function () {
+    syncListToggle();
+    renderPreview();
+  });
   saveBtn.addEventListener('click', function () {
     saveAll().catch(function () {
       statusEl.textContent = '';

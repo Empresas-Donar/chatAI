@@ -69,3 +69,12 @@ def test_no_switch_or_column_left():
     ):
         assert "\"por_contratista\"" not in path.read_text(encoding="utf-8"), path
     assert not (ROOT / "sql" / "intranet" / "10_alerta_tarjas_contratista.sql").exists()
+
+
+def test_switch_only_edits_the_saved_text():
+    js = (ROOT / "chatai" / "frontend" / "static" / "alertas.js").read_text(encoding="utf-8")
+    html = (ROOT / "chatai" / "frontend" / "templates" / "alertas.html").read_text(encoding="utf-8")
+    assert 'id="al-contratista"' in html
+    assert "CONTRACTOR_TAG = '{contratista}'" in js
+    # The PATCH body stays activo + mensaje: the switch has no column of its own.
+    assert "body: JSON.stringify({ activo: activo.checked, mensaje: templateEl.value })" in js
