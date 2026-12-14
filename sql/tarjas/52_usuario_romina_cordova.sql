@@ -26,6 +26,10 @@
 
 BEGIN;
 
+-- psql no sustituye :'clave' dentro de DO $$ $$ . Se guarda en la transacción
+-- y el bloque la lee. Si la transacción aborta, la clave no queda.
+SELECT set_config('tarjas.clave', btrim(:'clave'), true);
+
 DO $$
 DECLARE
     field_count INTEGER;
@@ -34,7 +38,7 @@ DECLARE
     existing_field INTEGER;
     same_name_count INTEGER;
     login_name TEXT := 'Romina Cordova';
-    plain_password TEXT := btrim(:'clave');
+    plain_password TEXT := current_setting('tarjas.clave');
 BEGIN
     IF plain_password = '' THEN
         RAISE EXCEPTION 'La clave está vacía';
