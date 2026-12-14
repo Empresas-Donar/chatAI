@@ -10,6 +10,10 @@ Con el domingo apagado y el sábado marcado, el domingo no escribe y el lunes pr
 
 No es Costo Empresa. No usa 1,45 ni 1,50. Cualquier estado de la tarja cuenta: basta una fila.
 
+## Tag {contratista} (#206)
+
+Si el mensaje guardado trae `{contratista}`, un día con tarjas también puede avisar: el tag se reemplaza por cada contratista (por empresa) o tractorista (por persona) que tenía tarjas en los 3 días anteriores y ese día no, uno por línea. Si nadie falta, no escribe. Si el campo completo no tiene tarjas, el aviso sale igual (si nadie trabajó antes, el tag dice `• Todo el campo`). Sin el tag, todo sigue como antes. Va un solo mensaje por grupo con todos los días pendientes, y cada día queda como `enviado` en `alerta_envio`. Ver `specs/206-alerta-tarjas-contratista/spec.md`.
+
 ## Frontera
 
 - No importa `chatai`, `core` ni `tarjas_empresa`.

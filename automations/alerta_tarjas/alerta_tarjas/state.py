@@ -13,6 +13,7 @@ from psycopg2.extras import RealDictCursor
 
 from alerta_tarjas.decision import ALERT_ID
 from alerta_tarjas.decision import WEEKDAYS
+from alerta_tarjas.decision import PaymentRow
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -272,3 +273,26 @@ def insert_send(
             ),
         )
     return row_id
+
+
+def payment_rows(conn, start: date, end: date) -> dict[tuple[str, date], list[PaymentRow]]:
+    """Who has tarjas from start to end, by (folded farm name, day). Any estado. No amounts."""
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT DISTINCT
+                   upper(btrim(unaccent(coalesce(p."nombre_campo", '')))),
+                   p."fecha"::date,
+                   coalesce(p."contratista", ''),
+                   coalesce(p."tipo_pago", ''),
+                   coalesce(p."trabajador", '')
+            FROM appsheet.tarjas_pagos p
+            WHERE p."fecha"::date BETWEEN %s AND %s
+            """,
+            (start, end),
+        )
+        found: dict[tuple[str, date], list[PaymentRow]] = {}
+        for farm, day, *rest in cur.fetchall():
+            found.setdefault((farm, day), []).append(PaymentRow(*rest))
+    return found
+

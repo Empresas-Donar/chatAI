@@ -19,6 +19,12 @@ from alerta_tarjas.decision import plan
 from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import pending_dates
+from alerta_tarjas.decision import LOOKBACK_DAYS
+from alerta_tarjas.decision import contractor_list
+from alerta_tarjas.decision import has_contractor_tag
+from alerta_tarjas.decision import combine_messages
+from alerta_tarjas.decision import WHOLE_FARM
+from alerta_tarjas.decision import NOBODY_MISSING
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
 from alerta_tarjas.state import connect
@@ -29,6 +35,7 @@ from alerta_tarjas.state import load_alerts
 from alerta_tarjas.state import load_farms
 from alerta_tarjas.state import load_group_ids
 from alerta_tarjas.state import lock_send
+from alerta_tarjas.state import payment_rows
 from alerta_tarjas.state import tarjas_names
 from alerta_tarjas.whapi import WhapiConfigError
 from alerta_tarjas.whapi import post_text
@@ -106,6 +113,10 @@ def execute_run() -> int:
             if not by_day:
                 log.info("%s has no checked send day today", alert_id)
                 continue
+            if has_contractor_tag(alert.get("mensaje")):
+                if _run_unified(conn, alert, by_day, now):
+                    failed = True
+                continue
             for reviewed_on in sorted(by_day):
                 names = tarjas_names(conn, reviewed_on)
                 actions = plan(
@@ -126,6 +137,101 @@ def execute_run() -> int:
         raise
     finally:
         conn.close()
+
+
+def _contractor_builder(conn, day):
+    """contractors(farm_name, day) for plan(). One read covers the day and the lookback."""
+    rows = payment_rows(conn, day - timedelta(days=LOOKBACK_DAYS), day)
+
+    def build(farm_name: str, reviewed_on):
+        key = fold_name(farm_name)
+        recent = []
+        for back in range(1, LOOKBACK_DAYS + 1):
+            recent.extend(rows.get((key, reviewed_on - timedelta(days=back)), []))
+        return contractor_list(rows.get((key, reviewed_on), []), recent)
+
+    return build
+
+
+def _run_unified(conn, alert, by_day, now) -> bool:
+    """Saved text with {contratista}: one WhatsApp per farm group with every pending day.
+
+    Each day is the saved text with its own list. Each day still gets its own row in alerta_envio, all with
+    the same text. True when a send failed.
+    """
+    alert_id = alert["id"]
+    per_farm: dict[str, list] = {}
+    for reviewed_on in sorted(by_day):
+        names = tarjas_names(conn, reviewed_on)
+        actions = plan(
+            by_day[reviewed_on],
+            yesterday=reviewed_on,
+            alert_active=True,
+            has_rows=lambda name, day, found=names: fold_name(name) in found,
+            already_sent=lambda farm_id, day: already_sent(conn, alert_id, farm_id, day),
+            template=alert.get("mensaje"),
+            contractors=_contractor_builder(conn, reviewed_on),
+        )
+        for action in actions:
+            per_farm.setdefault(action.farm_id, []).append((reviewed_on, action))
+    failed = False
+    quiet = {"dia_apagado", "con_registro", "sin_grupo"}
+    for farm_id, items in per_farm.items():
+        sendable = []
+        for reviewed_on, action in items:
+            if not action.record:
+                continue
+            lock_send(conn, alert_id, farm_id, reviewed_on)
+            if already_sent(conn, alert_id, farm_id, reviewed_on):
+                continue
+            if not action.send:
+                if action.reason in quiet and already_noted(
+                    conn, alert_id, farm_id, reviewed_on, action.reason or ""
+                ):
+                    continue
+                insert_send(
+                    conn, alert_id=alert_id, farm_id=farm_id, reviewed_on=reviewed_on,
+                    sent=False, reason=action.reason or REASON_ERROR, group_id=action.group_id,
+                    message=None, reviewed_at=now, sent_at=None,
+                )
+                continue
+            sendable.append((reviewed_on, action))
+        if not sendable:
+            conn.commit()
+            continue
+        group_id = sendable[0][1].group_id or ""
+        message = combine_messages([action.message or "" for _day, action in sendable])
+        reason = REASON_ERROR
+        sent_at = None
+        try:
+            status, _body = post_text(group_id, message, allow_farms=True)
+        except WhapiConfigError:
+            raise
+        except Exception:
+            log.exception("whapi failed for farm %s", farm_id)
+            failed = True
+        else:
+            if accepted(status):
+                reason = REASON_SENT
+                sent_at = now
+            else:
+                log.error("whapi status %s for farm %s", status, farm_id)
+                failed = True
+        try:
+            for reviewed_on, _action in sendable:
+                insert_send(
+                    conn, alert_id=alert_id, farm_id=farm_id, reviewed_on=reviewed_on,
+                    sent=sent_at is not None, reason=reason, group_id=group_id,
+                    message=message, reviewed_at=now, sent_at=sent_at,
+                )
+            conn.commit()
+        except pg_errors.UniqueViolation:
+            conn.rollback()
+            log.info("farm %s send already recorded", farm_id)
+            continue
+        log.info("%s farm %s days=%s reason=%s", alert_id, farm_id,
+                 [day.isoformat() for day, _a in sendable], reason)
+    return failed
 
 
 def _record(conn, alert_id: str, actions, reviewed_on, now) -> bool:
@@ -205,7 +311,14 @@ def execute_trial() -> int:
         farms = load_farms(conn)
         farm_name = next((row.get("nombre") or "" for row in farms if row.get("nombre")), "el campo")
         blocked = load_group_ids(conn)
-        body = render_message(alert.get("mensaje"), farm_name, now.date() - timedelta(days=1))
+        yesterday = now.date() - timedelta(days=1)
+        listed = ""
+        if has_contractor_tag(alert.get("mensaje")):
+            listed = _contractor_builder(conn, yesterday)(farm_name, yesterday)
+            if not listed:
+                registered = fold_name(farm_name) in tarjas_names(conn, yesterday)
+                listed = NOBODY_MISSING if registered else WHOLE_FARM
+        body = render_message(alert.get("mensaje"), farm_name, yesterday, listed)
 
         def send(to: str, text: str):
             return post_text(to, text, allow_farms=False, blocked=blocked)

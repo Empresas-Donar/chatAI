@@ -318,9 +318,86 @@ def _trial_destination(group_id: str | None, blocked: set[str]) -> str:
     return target
 
 
-def _render(template: str | None, farm_name: str, day) -> str:
+def _render(template: str | None, farm_name: str, day, contractors: str = "") -> str:
     text = (template or "").strip() or _DEFAULT_MESSAGE
-    return text.replace("{fecha}", _fmt_date(day)).replace("{campo}", farm_name)
+    return (
+        text.replace("{fecha}", _fmt_date(day))
+        .replace("{campo}", farm_name)
+        .replace(_CONTRACTOR_TAG, contractors)
+    )
+
+
+# {contratista} (issue #206). Same rule as automations/alerta_tarjas
+# contractor_list(): had tarjas in the 3 days before and none that day.
+# A contractor counts by company, a tractorista by person. Any estado.
+_CONTRACTOR_TAG = "{contratista}"
+_LOOKBACK_DAYS = 3
+_WHOLE_FARM = "• Todo el campo"
+_NOBODY_MISSING = "• (nadie falta ese día: al grupo no se le envía)"
+
+
+def _fold(value) -> str:
+    import unicodedata
+
+    text = unicodedata.normalize("NFD", (value or "").strip())
+    return "".join(ch for ch in text if unicodedata.category(ch) != "Mn").upper()
+
+
+def _contractor_lines(day_rows, recent_rows) -> str:
+    """Rows are (contratista, tipo_pago, trabajador)."""
+    def key(row):
+        contractor, payment_type, worker = row
+        if _fold(payment_type) == "TRACTORISTA":
+            return (worker or contractor or "").strip(), True
+        return (contractor or "").strip(), False
+
+    present = {_fold(key(row)[0]) for row in day_rows}
+    contractors: dict[str, str] = {}
+    tractors: dict[str, str] = {}
+    for row in recent_rows:
+        name, tractor = key(row)
+        folded = _fold(name)
+        if not folded or folded in present:
+            continue
+        (tractors if tractor else contractors).setdefault(folded, name)
+    lines = [f"• {name}" for name in sorted(contractors.values(), key=_fold)]
+    lines.extend(f"• {name} (tractorista)" for name in sorted(tractors.values(), key=_fold))
+    return "\n".join(lines)
+
+
+def _contractor_text(cur, farm_names, day) -> dict:
+    """{contratista} for each farm on that day, as the group would get it.
+
+    A farm with tarjas and nobody missing gets the trial note, since the
+    group would get nothing.
+    """
+    cur.execute(
+        """
+        SELECT DISTINCT upper(btrim(unaccent(coalesce("nombre_campo", '')))),
+               "fecha"::date,
+               coalesce("contratista", ''),
+               coalesce("tipo_pago", ''),
+               coalesce("trabajador", '')
+        FROM appsheet.tarjas_pagos
+        WHERE "fecha"::date BETWEEN %s AND %s
+        """,
+        (day - timedelta(days=_LOOKBACK_DAYS), day),
+    )
+    rows: dict = {}
+    for farm, fecha, *rest in cur.fetchall():
+        rows.setdefault((farm, fecha), []).append(tuple(rest))
+    out = {}
+    for name in farm_names:
+        folded = _fold(name)
+        today_rows = rows.get((folded, day), [])
+        recent = []
+        for back in range(1, _LOOKBACK_DAYS + 1):
+            recent.extend(rows.get((folded, day - timedelta(days=back)), []))
+        listed = _contractor_lines(today_rows, recent)
+        if not listed:
+            listed = _NOBODY_MISSING if today_rows else _WHOLE_FARM
+        out[name] = listed
+    return out
 
 
 def _redact(text: str, token: str) -> str:
@@ -426,9 +503,15 @@ def _load(conn) -> dict:
             "grupo_prueba_nombre": row["grupo_prueba_nombre"] or "",
             "mensaje": (row.get("mensaje") or "").strip() or _DEFAULT_MESSAGE,
         }
+    contratistas = {}
+    if alerta and _CONTRACTOR_TAG in alerta["mensaje"]:
+        names = [farm["nombre"] for farm in campos if farm["nombre"]]
+        with conn.cursor() as cur:
+            contratistas = _contractor_text(cur, names, now.date() - timedelta(days=1))
     return {
         "hoy": _fmt_date(now.date()),
         "ayer": _fmt_date(now.date() - timedelta(days=1)),
+        "contratistas_ayer": contratistas,
         "alerta": alerta,
         "campos": campos,
         "envios": envios,
@@ -545,7 +628,12 @@ def _send_trial(conn) -> dict:
         )
         named = cur.fetchone()
         target = _trial_destination(row[0], blocked)
-        body = _render(row[1], (named[0] if named else "") or "el campo", now.date() - timedelta(days=1))
+        farm_name = (named[0] if named else "") or "el campo"
+        yesterday = now.date() - timedelta(days=1)
+        listed = ""
+        if _CONTRACTOR_TAG in (row[1] or ""):
+            listed = _contractor_text(cur, [farm_name], yesterday)[farm_name]
+        body = _render(row[1], farm_name, yesterday, listed)
         try:
             response = httpx.post(
                 f"{url}/messages/text",

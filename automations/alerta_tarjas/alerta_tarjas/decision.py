@@ -154,10 +154,19 @@ def format_date(day: date) -> str:
     )
 
 
-def render_message(template: str | None, farm_name: str, yesterday: date) -> str:
-    """{fecha} is yesterday as 'miércoles 2 de diciembre de 2026'. {campo} is the tarjas_campo name."""
+def render_message(
+    template: str | None, farm_name: str, yesterday: date, contractors: str = ""
+) -> str:
+    """{fecha} is yesterday as 'miércoles 2 de diciembre de 2026'. {campo} is the tarjas_campo name.
+
+    {contratista} is the list from contractor_list(), one per line.
+    """
     text = (template or "").strip() or DEFAULT_MESSAGE
-    return text.replace("{fecha}", format_date(yesterday)).replace("{campo}", farm_name)
+    return (
+        text.replace("{fecha}", format_date(yesterday))
+        .replace("{campo}", farm_name)
+        .replace("{contratista}", contractors)
+    )
 
 
 def alert_message(farm_name: str, yesterday: date) -> str:
@@ -197,8 +206,14 @@ def plan(
     has_rows,
     already_sent,
     template: str | None = None,
+    contractors=None,
 ) -> list[Action]:
-    """One action per active farm. An inactive alert yields nothing to send or record."""
+    """One action per active farm. An inactive alert yields nothing to send or record.
+
+    contractors(farm_name, day) -> str is only read when the template has
+    {contratista}. A day with tarjas then gets a message when that list is
+    not empty. A day without tarjas always gets one, as before.
+    """
     if not alert_active:
         return []
     actions: list[Action] = []
@@ -218,7 +233,21 @@ def plan(
             group_id=group,
             already_sent=sent,
         )
-        message = render_message(template, farm.name, yesterday) if outcome.send else None
+        listed = ""
+        tagged = contractors is not None and has_contractor_tag(template)
+        if tagged and day_on and not sent:
+            listed = contractors(farm.name, yesterday) or ""
+            if registered and listed:
+                outcome = decide(
+                    alert_active=True,
+                    weekday_on=True,
+                    has_rows=False,
+                    group_id=group,
+                    already_sent=False,
+                )
+        message = None
+        if outcome.send:
+            message = render_message(template, farm.name, yesterday, listed or WHOLE_FARM)
         actions.append(
             Action(
                 farm_id=farm.farm_id,
@@ -265,3 +294,74 @@ def dispatch_trial(group_id: str | None, today: date, send, body: str | None = N
         "reason": REASON_TRIAL,
         "exit": 0,
     }
+
+
+# {contratista} tag (issue #206). When the saved text has it, a day with
+# tarjas still gets a message if a contractor or tractorista who had tarjas in
+# the LOOKBACK_DAYS before has none that day. Any estado counts.
+
+CONTRACTOR_TAG = "{contratista}"
+LOOKBACK_DAYS = 3
+BLOCK_SEPARATOR = "\n\n———\n\n"
+# What {contratista} says when the whole farm has no tarjas and nobody
+# worked in the days before: the 08:00 alert still goes out.
+WHOLE_FARM = "• Todo el campo"
+# Only in a trial: that day nobody is missing, so the group gets nothing.
+NOBODY_MISSING = "• (nadie falta ese día: al grupo no se le envía)"
+
+
+@dataclass(frozen=True)
+class PaymentRow:
+    contractor: str
+    payment_type: str
+    worker: str
+
+
+def has_contractor_tag(template: str | None) -> bool:
+    return CONTRACTOR_TAG in (template or "")
+
+
+def is_tractor(payment_type: str | None) -> bool:
+    return fold_name(payment_type) == "TRACTORISTA"
+
+
+def row_key(row: PaymentRow) -> str:
+    """Who a row belongs to. A tractorista is the person, a contractor is the company."""
+    if is_tractor(row.payment_type):
+        return (row.worker or row.contractor or "").strip()
+    return (row.contractor or "").strip()
+
+
+def missing(day_rows: list[PaymentRow], recent_rows: list[PaymentRow]) -> tuple[list[str], list[str]]:
+    """Had tarjas in the LOOKBACK_DAYS before the day and none on it.
+
+    Same rule as the week calendar of the dashboard. Contractors and
+    tractoristas are checked apart.
+    """
+    present = {fold_name(row_key(row)) for row in day_rows}
+    contractors: dict[str, str] = {}
+    tractors: dict[str, str] = {}
+    for row in recent_rows:
+        name = row_key(row)
+        folded = fold_name(name)
+        if not folded or folded in present:
+            continue
+        bucket = tractors if is_tractor(row.payment_type) else contractors
+        bucket.setdefault(folded, name)
+    return (
+        sorted(contractors.values(), key=fold_name),
+        sorted(tractors.values(), key=fold_name),
+    )
+
+
+def contractor_list(day_rows: list[PaymentRow], recent_rows: list[PaymentRow]) -> str:
+    """The text that replaces {contratista}. Empty when nobody is missing."""
+    contractors, tractors = missing(day_rows, recent_rows)
+    lines = [f"• {name}" for name in contractors]
+    lines.extend(f"• {name} (tractorista)" for name in tractors)
+    return "\n".join(lines)
+
+
+def combine_messages(blocks: list[str]) -> str:
+    """One WhatsApp per group and morning, days in order."""
+    return BLOCK_SEPARATOR.join(block.strip() for block in blocks if block and block.strip())

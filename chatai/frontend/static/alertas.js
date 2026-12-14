@@ -11,6 +11,9 @@
   const form = document.getElementById('al-switch');
   const activo = document.getElementById('al-activo');
   const activoText = document.getElementById('al-activo-text');
+  const listToggle = document.getElementById('al-contratista');
+  const listToggleText = document.getElementById('al-contratista-text');
+  const CONTRACTOR_TAG = '{contratista}';
   const messageForm = document.getElementById('al-mensaje');
   const templateEl = document.getElementById('al-template');
   const previewEl = document.getElementById('al-preview');
@@ -127,9 +130,12 @@
   function renderPreview() {
     const fecha = latest.ayer || 'viernes 4 de diciembre de 2026';
     const farmName = sampleCampo();
+    const listed = (latest.contratistas || {})[farmName] ||
+      '• (se calcula al guardar: quién tenía tarjas en los 3 días anteriores y ayer no)';
     const text = (templateEl.value || '')
       .split('{fecha}').join('\u0000')
-      .split('{campo}').join(farmName);
+      .split('{campo}').join(farmName)
+      .split('{contratista}').join(listed);
     previewEl.replaceChildren();
     text.split('\u0000').forEach(function (part, index, parts) {
       previewEl.appendChild(document.createTextNode(part));
@@ -144,6 +150,7 @@
   function applyHeader(data) {
     latest.ayer = data.ayer || '';
     latest.campos = data.campos || [];
+    latest.contratistas = data.contratistas_ayer || {};
     lead.textContent = 'Hoy ' + data.hoy + '. La revisión de las ' +
       ((data.alerta && data.alerta.hora) || '08:00') +
       ' mira el ' + data.ayer + '. Solo avisa en un día marcado. Si el día siguiente está apagado, espera al próximo día marcado.';
@@ -156,6 +163,7 @@
     messageForm.hidden = false;
     setActivo(!!data.alerta.activo);
     templateEl.value = data.alerta.mensaje || '';
+    syncListToggle();
     renderPreview();
   }
 
@@ -181,6 +189,8 @@
     if (!res.ok) return;
     const data = await res.json();
     renderHistory(data.envios || []);
+    latest.contratistas = data.contratistas_ayer || {};
+    renderPreview();
   }
 
   function value(tr, field) {
@@ -222,6 +232,7 @@
     }
     const savedAlert = await alertRes.json();
     templateEl.value = savedAlert.mensaje || '';
+    syncListToggle();
     setActivo(!!savedAlert.activo);
     renderPreview();
 
@@ -247,9 +258,32 @@
     }
     statusEl.textContent = 'Guardado.';
     setBusy(false);
+    reloadHistory();
   }
 
-  templateEl.addEventListener('input', renderPreview);
+  // The switch only edits the saved text: on adds {contratista}, off removes it.
+  function syncListToggle() {
+    const on = (templateEl.value || '').includes(CONTRACTOR_TAG);
+    listToggle.checked = on;
+    listToggleText.textContent = on ? 'Listado de contratistas activado' : 'Listado de contratistas apagado';
+  }
+
+  listToggle.addEventListener('change', function () {
+    let text = templateEl.value || '';
+    if (listToggle.checked && !text.includes(CONTRACTOR_TAG)) {
+      text = text.replace(/\s+$/, '') + '\n' + CONTRACTOR_TAG;
+    } else if (!listToggle.checked) {
+      text = text.replace(/\n?[ \t]*\{contratista\}[ \t]*/g, '').replace(/\s+$/, '');
+    }
+    templateEl.value = text;
+    syncListToggle();
+    renderPreview();
+  });
+
+  templateEl.addEventListener('input', function () {
+    syncListToggle();
+    renderPreview();
+  });
   saveBtn.addEventListener('click', function () {
     saveAll().catch(function () {
       statusEl.textContent = '';
