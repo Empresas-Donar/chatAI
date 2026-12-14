@@ -69,7 +69,6 @@ def schema_files() -> list[Path]:
         "06_alerta_mensaje.sql",
         "07_alerta_envio_unico.sql",
         "08_alerta_campos.sql",
-        "10_alerta_tarjas_contratista.sql",
     )
     for parent in here.parents:
         folder = parent / "sql" / "intranet"
@@ -96,7 +95,7 @@ def ensure_schema(conn) -> None:
 
 _ALERT_COLUMNS = """
     "id", "nombre", "activo", "hora"::text AS hora,
-    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje", "por_contratista"
+    "grupo_prueba_id", "grupo_prueba_nombre", "mensaje"
 """
 
 

@@ -1,34 +1,39 @@
-# Alerta de no tarja por contratista y tractorista (#206)
+# Tag {contratista} en la alerta de tarjas (#206)
 
 ## Qué hace
 
-La alerta de las 08:00 (#197) avisa al grupo del campo cuando el día anterior no tiene ninguna tarja. Si un contratista registró y otro no, hoy no avisa nada.
+La alerta de las 08:00 (#197) avisa al grupo del campo cuando el día anterior no tiene ninguna tarja. El mensaje guardado en Utilidades → Alertas ya usa `{fecha}` y `{campo}`. Este cambio agrega `{contratista}`. No hay interruptor ni columna nueva: la opción es el mensaje.
 
-Con **Aviso por contratista** prendido en Utilidades → Alertas (apagado por defecto):
+```
+Alerta tarjas registro. El {fecha} en {campo} no hay tarjas de:
+{contratista}
+```
 
-1. Si el campo no tiene tarjas ese día, sale el mismo mensaje de siempre (el texto guardado en la pantalla).
-2. Si el campo sí tiene tarjas, se avisa cuando un contratista o un tractorista tenía tarjas en alguno de los 3 días anteriores y ese día no tiene. Es la misma regla del calendario del dashboard (PR #205). Un tractorista se cuenta por persona (`trabajador`); un contratista, por empresa (`contratista`). Cualquier estado cuenta.
-3. Si todos los que venían trabajando registraron, no se envía nada.
-4. Un solo mensaje por grupo cada mañana. El lunes, por ejemplo, el sábado y el domingo van juntos.
+`{contratista}` es quien tuvo tarjas en alguno de los 3 días anteriores y ese día no, uno por línea. Un contratista se cuenta por empresa (`contratista`) y un tractorista por persona (`trabajador`), por ejemplo `• Pedro Rojas (tractorista)`. Cualquier estado de la tarja cuenta. Es la misma regla del calendario del dashboard (PR #205).
+
+| Mensaje guardado | Campo con tarjas | Campo sin tarjas |
+|---|---|---|
+| Sin `{contratista}` | No se envía (como hoy) | Se envía (como hoy) |
+| Con `{contratista}`, alguien falta | Se envía con la lista | Se envía con la lista |
+| Con `{contratista}`, nadie falta | No se envía | Se envía; el tag dice `• Todo el campo` |
+
+Con el tag, un grupo recibe un solo mensaje por mañana. El lunes, por ejemplo, el sábado y el domingo van juntos.
 
 ```
 Alerta tarjas registro. El jueves 10 de diciembre de 2026 en Zúñiga no hay tarjas de:
 • SERVICIOS LOS ROBLES
 • Pedro Rojas (tractorista)
-
-Tenían tarjas en los 3 días anteriores. Por favor registrar la tarja.
 ```
 
-No muestra montos y no es Costo Empresa.
+## Vista previa y Enviar prueba
 
-Con el interruptor apagado nada cambia: las 08:00 siguen avisando solo cuando el campo completo no tiene tarjas.
+Las dos muestran el texto con el tag ya reemplazado con los datos reales de ayer del primer campo. Si ese día nadie falta en ese campo, la prueba dice `• (nadie falta ese día: al grupo no se le envía)`.
 
 ## Base
 
-`sql/intranet/10_alerta_tarjas_contratista.sql` agrega `intranet.alerta.por_contratista BOOLEAN NOT NULL DEFAULT FALSE`. No toca tablas de AppSheet. Cada día enviado sigue dejando su fila en `intranet.alerta_envio`, todas con el mismo texto cuando van juntas.
+No hay SQL nueva. Cada día enviado deja su fila en `intranet.alerta_envio`, todas con el mismo texto cuando van juntas. No muestra montos y no es Costo Empresa.
 
 ## Fuera de este trabajo
 
-- La aprobación diaria por WhatsApp (APROBADO, bloqueo en AppSheet, recordatorio, escalamiento, nota del cierre). Se sacó el 14/12/2026 a pedido del usuario.
-- Silenciar un contratista desde el WhatsApp (el silencio del calendario vive en el navegador).
+- La aprobación diaria por WhatsApp. Se sacó el 14/12/2026 a pedido del usuario.
 - Domingos y feriados: siguen dependiendo de los días marcados por campo.

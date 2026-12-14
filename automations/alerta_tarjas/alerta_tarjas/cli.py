@@ -20,8 +20,11 @@ from alerta_tarjas.decision import fold_name
 from alerta_tarjas.decision import render_message
 from alerta_tarjas.decision import pending_dates
 from alerta_tarjas.decision import LOOKBACK_DAYS
-from alerta_tarjas.decision import missing_message
+from alerta_tarjas.decision import contractor_list
+from alerta_tarjas.decision import has_contractor_tag
 from alerta_tarjas.decision import combine_messages
+from alerta_tarjas.decision import WHOLE_FARM
+from alerta_tarjas.decision import NOBODY_MISSING
 from alerta_tarjas.state import already_noted
 from alerta_tarjas.state import already_sent
 from alerta_tarjas.state import connect
@@ -110,7 +113,7 @@ def execute_run() -> int:
             if not by_day:
                 log.info("%s has no checked send day today", alert_id)
                 continue
-            if alert.get("por_contratista"):
+            if has_contractor_tag(alert.get("mensaje")):
                 if _run_unified(conn, alert, by_day, now):
                     failed = True
                 continue
@@ -137,7 +140,7 @@ def execute_run() -> int:
 
 
 def _contractor_builder(conn, day):
-    """per_contractor(farm_name, day) for plan(). One read covers the day and the lookback."""
+    """contractors(farm_name, day) for plan(). One read covers the day and the lookback."""
     rows = payment_rows(conn, day - timedelta(days=LOOKBACK_DAYS), day)
 
     def build(farm_name: str, reviewed_on):
@@ -145,16 +148,15 @@ def _contractor_builder(conn, day):
         recent = []
         for back in range(1, LOOKBACK_DAYS + 1):
             recent.extend(rows.get((key, reviewed_on - timedelta(days=back)), []))
-        return missing_message(farm_name, reviewed_on, rows.get((key, reviewed_on), []), recent)
+        return contractor_list(rows.get((key, reviewed_on), []), recent)
 
     return build
 
 
 def _run_unified(conn, alert, by_day, now) -> bool:
-    """Per contractor alert on: one WhatsApp per farm group with every pending day.
+    """Saved text with {contratista}: one WhatsApp per farm group with every pending day.
 
-    The whole farm without tarjas and the contractors who stopped go in the
-    same message. Each day still gets its own row in alerta_envio, all with
+    Each day is the saved text with its own list. Each day still gets its own row in alerta_envio, all with
     the same text. True when a send failed.
     """
     alert_id = alert["id"]
@@ -168,7 +170,7 @@ def _run_unified(conn, alert, by_day, now) -> bool:
             has_rows=lambda name, day, found=names: fold_name(name) in found,
             already_sent=lambda farm_id, day: already_sent(conn, alert_id, farm_id, day),
             template=alert.get("mensaje"),
-            per_contractor=_contractor_builder(conn, reviewed_on),
+            contractors=_contractor_builder(conn, reviewed_on),
         )
         for action in actions:
             per_farm.setdefault(action.farm_id, []).append((reviewed_on, action))
@@ -309,7 +311,14 @@ def execute_trial() -> int:
         farms = load_farms(conn)
         farm_name = next((row.get("nombre") or "" for row in farms if row.get("nombre")), "el campo")
         blocked = load_group_ids(conn)
-        body = render_message(alert.get("mensaje"), farm_name, now.date() - timedelta(days=1))
+        yesterday = now.date() - timedelta(days=1)
+        listed = ""
+        if has_contractor_tag(alert.get("mensaje")):
+            listed = _contractor_builder(conn, yesterday)(farm_name, yesterday)
+            if not listed:
+                registered = fold_name(farm_name) in tarjas_names(conn, yesterday)
+                listed = NOBODY_MISSING if registered else WHOLE_FARM
+        body = render_message(alert.get("mensaje"), farm_name, yesterday, listed)
 
         def send(to: str, text: str):
             return post_text(to, text, allow_farms=False, blocked=blocked)
