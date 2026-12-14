@@ -18,6 +18,9 @@
 -- el bot filtran por estado_pedido).
 --
 -- Sin precio: Odoo usa la lista de precios del cliente.
+--
+-- cliente y producto de Ingreso son Ref en AppSheet: el cruce acepta el
+-- nombre o el id (cliente_id, id_producto ASH…).
 -- =============================================================================
 
 CREATE OR REPLACE VIEW appsheet.odoo_import_venta_pimenton AS
@@ -49,9 +52,9 @@ WITH base AS (
         END                                                           AS analytic_distribution
       FROM appsheet.despacho_ingreso i
       LEFT JOIN appsheet.despacho_cliente cl
-        ON TRIM(cl.cliente) = TRIM(i.cliente)
+        ON TRIM(i.cliente) IN (TRIM(cl.cliente), TRIM(cl.cliente_id))
       LEFT JOIN appsheet.despacho_cc cc
-        ON TRIM(cc.producto) = TRIM(i.producto)
+        ON TRIM(i.producto) IN (TRIM(cc.producto), TRIM(cc.id_producto))
       LEFT JOIN appsheet.despacho_calidad cal
         ON i.calidad IN (cal.id_calidad, cal.calidad)
       LEFT JOIN appsheet.despacho_variedades v
@@ -65,7 +68,7 @@ WITH base AS (
              LIMIT 1
       ) dp ON TRUE
      WHERE NULLIF(TRIM(i.cliente), '') IS NOT NULL
-       AND LOWER(TRIM(i.cliente)) <> 'donar uno'
+       AND LOWER(TRIM(COALESCE(cl.cliente, i.cliente))) <> 'donar uno'
        AND i.fecha_limpia IS NOT NULL
 ),
 lineas AS (

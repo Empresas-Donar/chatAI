@@ -13,6 +13,8 @@
 -- guarda el nombre, el UPDATE no toca filas: cargar los ids a mano.
 -- =============================================================================
 
+BEGIN;
+
 ALTER TABLE appsheet.despacho_productos
     ADD COLUMN IF NOT EXISTS id_odoo_producto INTEGER,
     ADD COLUMN IF NOT EXISTS uom_odoo_id INTEGER;
@@ -28,3 +30,5 @@ UPDATE appsheet.despacho_productos
        uom_odoo_id = 128
  WHERE calidad IN ('ADS125', 'ADS126', 'ADS127', 'ADS128')
    AND id_odoo_producto IS NULL;
+
+COMMIT;

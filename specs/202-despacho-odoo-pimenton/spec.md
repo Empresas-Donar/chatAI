@@ -62,6 +62,7 @@ La fila 2 de la plantilla recorre la vista:
 - [x] Un pedido con dos productos sale con cabecera en la fila 1, dos líneas y la nota al final.
 - [x] `626` sale como `{"626": 100}`. Un cliente sin `nombre_odoo` deja el pedido `Incompleto`.
 - [x] `Donar uno` y cantidad 0 no salen.
+- [x] Si `cliente` y `producto` de Ingreso guardan el id (`C1`, `ASH452`) en vez del nombre, el pedido sale igual.
 - [ ] Revisar las columnas reales (abajo) antes de aplicar.
 - [ ] Probar el Excel con **Probar** en Odoo antes de importar.
 
@@ -71,6 +72,7 @@ La fila 2 de la plantilla recorre la vista:
 - Las pruebas se hicieron con tablas armadas desde el documento de contexto y desde el repo, no contra la base real. Antes de aplicar, correr:
   `SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'appsheet' AND table_name LIKE 'despacho_%' ORDER BY table_name, ordinal_position;`
   Columnas que la vista supone: `despacho_calidad (id_calidad, calidad)`, `despacho_variedades (id_variedad, variedad)`, `despacho_productos (id, producto, calidad)`, `despacho_ingreso (numero_patente, nombre_chofer, rut, destino, fecha_cosecha, fecha_limpia, cajas, total_unidades, calidad, variedad, producto, cliente)`.
+- `cliente` y `producto` de Ingreso son Ref en AppSheet. No está confirmado si guardan el nombre o el id, así que la vista cruza por los dos.
 - `02` compara `despacho_productos.calidad` con `ADS124`…`ADS128`. Si la columna guarda el nombre, no actualiza filas y hay que cargar los ids a mano.
 - Pendiente de negocio: Mercado Interno usa 35804 (Caja) o 27044 (Units). El borrador usa 35804.
 - El nombre de la línea (`PIMENTON SUPERMERCADO` o `PIMENTON MERCADO INTERNO`) sale de la unidad: Units es supermercado y Caja es mercado interno.
