@@ -228,6 +228,7 @@ Para detener: `Ctrl+C`. Si el puerto está ocupado: `lsof -ti :8000 | xargs kill
 
 ## Seguridad
 
+- **Todo cambio entra por pull request.** La rama `main` despliega a producción. Nadie pushea ni commitea directo en `main` (ni en `master`). Rama propia, `gh pr create`, revisión, y recién ahí el merge. Un push directo publica sin que nadie lo vea. La regla para el día a día está en `.cursor/rules/pr-obligatorio.mdc`.
 - **Nunca subir `.env`** al repositorio — contiene credenciales de la base de datos. Está en `.gitignore`.
 - Usar `.env.example` como plantilla segura para compartir con el equipo.
 - La URL de producción está protegida con usuario y contraseña — las credenciales se guardan como variables de entorno en Cloud Run, nunca en el código.

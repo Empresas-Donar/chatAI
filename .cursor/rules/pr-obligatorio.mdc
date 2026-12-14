@@ -1,0 +1,26 @@
+---
+description: Todo cambio entra a main por pull request. Prohibido pushear directo.
+alwaysApply: true
+---
+
+# Pull request obligatorio
+
+`main` es la rama que despliega a producción (Cloud Run y los jobs). Nadie — persona, agente o automatización — escribe directo ahí. Lo mismo vale para `master` si existiera.
+
+- El cambio vive en una rama propia y entra a `main` solo al mergear un pull request.
+- Prohibido commitear parado en `main` o `master`.
+- Prohibido `git push` a `main` o `master`, incluido `--force`.
+- Pedir "súbelo", "tíralo a master" o "deploy ya" no salta el PR. Se abre el PR y se espera la revisión.
+- El merge del PR es el único camino a `main`. No se mergea solo: lo pide quien revisa.
+
+```bash
+# MAL — publica sin revisión
+git checkout main
+git commit -am "fix"
+git push origin main
+
+# BIEN
+git checkout -b 123-descripcion-corta
+git push -u origin HEAD
+gh pr create
+```
