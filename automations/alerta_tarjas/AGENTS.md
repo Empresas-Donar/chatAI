@@ -10,11 +10,9 @@ Con el domingo apagado y el sábado marcado, el domingo no escribe y el lunes pr
 
 No es Costo Empresa. No usa 1,45 ni 1,50. Cualquier estado de la tarja cuenta: basta una fila.
 
-## Aprobación diaria (#206)
+## Aviso por contratista (#206)
 
-Con `intranet.alerta.aprobacion_diaria` prendida, un día con tarjas también se envía: la lista de contratistas y tractoristas, sin montos, y quién tenía tarjas en los 3 días anteriores y ese día no. Queda como `enviado` en `alerta_envio`. La respuesta `APROBADO` la recibe ChatAI (`/api/whapi/webhook/<secreto>`), no este job. Ver `specs/206-aprobacion-diaria-tarjas/spec.md`.
-
-Con el interruptor prendido, `run` manda un solo mensaje por grupo con todos los días pendientes (sin tarjas y con tarjas) y el pedido de APROBADO una vez. `reminder` es el cron de las 12:00 (`0 12 * * *`, mismo job con args `reminder`): recordatorio al grupo el mismo día y escalamiento al encargado al día siguiente, una vez cada uno (`intranet.tarjas_aprobacion_aviso`).
+Con `intranet.alerta.por_contratista` prendido, un día con tarjas también puede avisar: nombra a cada contratista (por empresa) o tractorista (por persona) que tenía tarjas en los 3 días anteriores y ese día no. Si nadie falta, no escribe. Va un solo mensaje por grupo con todos los días pendientes, y cada día queda como `enviado` en `alerta_envio`. Ver `specs/206-alerta-tarjas-contratista/spec.md`.
 
 ## Frontera
 
@@ -22,7 +20,7 @@ Con el interruptor prendido, `run` manda un solo mensaje por grupo con todos los
 - No usa `appsheet.tarjas_usuarios` y no busca un jefe de campo.
 - No lee columnas de contraseña.
 - No abre BigQuery.
-- Postgres: `intranet.campos`, `intranet.alerta`, `intranet.alerta_envio` y la lectura de `appsheet.tarjas_campo` / `appsheet.tarjas_pagos`. Aplica `sql/intranet/10_tarjas_aprobacion_diaria.sql` pero no escribe aprobaciones.
+- Postgres: `intranet.campos`, `intranet.alerta`, `intranet.alerta_envio` y la lectura de `appsheet.tarjas_campo` / `appsheet.tarjas_pagos`. Aplica `sql/intranet/10_alerta_tarjas_contratista.sql`.
 - Dependencias solo en `requirements.txt` de esta carpeta. No van a `chatai/requirements.txt`.
 - No se copia en `chatai/Dockerfile`. `deploy.yml` ignora `automations/**`.
 - `WHAPI_TOKEN` es un secreto de entorno. No va al git. La URL también se lee del entorno (`WHAPI_URL`).

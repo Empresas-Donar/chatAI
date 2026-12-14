@@ -118,7 +118,7 @@ def _schema_files() -> list[Path]:
         "06_alerta_mensaje.sql",
         "07_alerta_envio_unico.sql",
         "08_alerta_campos.sql",
-        "10_tarjas_aprobacion_diaria.sql",
+        "10_alerta_tarjas_contratista.sql",
     )
     for parent in here.parents:
         folder = parent / "sql" / "intranet"
@@ -158,7 +158,7 @@ def init(templates: Jinja2Templates) -> None:
 class AlertaIn(BaseModel):
     activo: bool
     mensaje: str | None = None
-    aprobacion_diaria: bool | None = None
+    por_contratista: bool | None = None
 
 
 class CampoIn(BaseModel):
@@ -379,7 +379,7 @@ def _load(conn) -> dict:
         cur.execute(
             """
             SELECT "id", "nombre", "activo", to_char("hora", 'HH24:MI') AS hora,
-                   "grupo_prueba_nombre", "mensaje", "aprobacion_diaria"
+                   "grupo_prueba_nombre", "mensaje", "por_contratista"
             FROM intranet.alerta
             WHERE "id" = %s
             """,
@@ -427,7 +427,7 @@ def _load(conn) -> dict:
             "hora": row["hora"] or "08:00",
             "grupo_prueba_nombre": row["grupo_prueba_nombre"] or "",
             "mensaje": (row.get("mensaje") or "").strip() or _DEFAULT_MESSAGE,
-            "aprobacion_diaria": bool(row.get("aprobacion_diaria")),
+            "por_contratista": bool(row.get("por_contratista")),
         }
     return {
         "hoy": _fmt_date(now.date()),
@@ -454,10 +454,10 @@ async def update_alerta(body: AlertaIn, _admin=Depends(require_utilidades)):
                 UPDATE intranet.alerta
                 SET "activo" = %s,
                     "mensaje" = COALESCE(%s, "mensaje"),
-                    "aprobacion_diaria" = COALESCE(%s, "aprobacion_diaria")
+                    "por_contratista" = COALESCE(%s, "por_contratista")
                 WHERE "id" = %s
                 """,
-                (body.activo, message, body.aprobacion_diaria, ALERTA_ID),
+                (body.activo, message, body.por_contratista, ALERTA_ID),
             )
             if cur.rowcount == 0:
                 raise HTTPException(status_code=404, detail="La alerta no está creada")
