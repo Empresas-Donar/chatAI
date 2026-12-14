@@ -61,17 +61,21 @@ La fila 2 de la plantilla recorre la vista:
 - [x] Un CC que ya existe con su código (`616-MT-26/27 PIM.VERDE ORIGEN ROJO`) no se vuelve a insertar. Los otros 15 siguen la serie ASH.
 - [x] Un pedido con dos productos sale con cabecera en la fila 1, dos líneas y la nota al final.
 - [x] `626` sale como `{"626": 100}`. Un cliente sin `nombre_odoo` deja el pedido `Incompleto`.
-- [x] `Donar uno` y cantidad 0 no salen.
+- [x] Un cliente con "donar uno" en el nombre (`Agrícola Donar Uno Spa.`) y la cantidad 0 no salen.
 - [x] Si `cliente` y `producto` de Ingreso guardan el id (`C1`, `ASH452`) en vez del nombre, el pedido sale igual.
-- [ ] Revisar las columnas reales (abajo) antes de aplicar.
+- [x] Columnas reales revisadas el 14/12/2026. La prueba local usa esos mismos tipos.
+- [x] La fecha de cosecha `12/11/2026` (MM/DD/YYYY) sale `11/12/2026` en la nota.
+- [ ] Confirmar qué guarda `despacho_productos.calidad` (paso 1 abajo).
+- [ ] Decidir el producto de Mercado Interno.
+- [ ] Probar el bot en AppSheet (pasos 4 a 7 abajo).
 - [ ] Probar el Excel con **Probar** en Odoo antes de importar.
 
 ## Context
 
 - La base es PostgreSQL, esquema `appsheet`. El repo ya lee `despacho_ingreso`, `despacho_cliente` y `despacho_cc` desde `despacho_controller.py`.
-- Las pruebas se hicieron con tablas armadas desde el documento de contexto y desde el repo, no contra la base real. Antes de aplicar, correr:
-  `SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'appsheet' AND table_name LIKE 'despacho_%' ORDER BY table_name, ordinal_position;`
-  Columnas que la vista supone: `despacho_calidad (id_calidad, calidad)`, `despacho_variedades (id_variedad, variedad)`, `despacho_productos (id, producto, calidad)`, `despacho_ingreso (numero_patente, nombre_chofer, rut, destino, fecha_cosecha, fecha_limpia, cajas, total_unidades, calidad, variedad, producto, cliente)`.
+- Columnas revisadas en la base real el 14/12/2026: todas las que usa la vista existen. `fecha_cosecha` y `fecha_limpia` son TEXT. `despacho_productos.id` es INTEGER. `despacho_cc` tiene `created_at` y `updated_at`, y `03` los llena con `NOW()`.
+- Las pruebas corrieron en un PostgreSQL 16 local con esos tipos, no contra la base real.
+- Donar Uno no es cliente de sí misma. En el WhatsApp de ejemplo del 11/12/2026 el cliente es `Agrícola Donar Uno Spa.`: ese despacho no crea pedido.
 - `cliente` y `producto` de Ingreso son Ref en AppSheet. No está confirmado si guardan el nombre o el id, así que la vista cruza por los dos.
 - `02` compara `despacho_productos.calidad` con `ADS124`…`ADS128`. Si la columna guarda el nombre, no actualiza filas y hay que cargar los ids a mano.
 - Pendiente de negocio: Mercado Interno usa 35804 (Caja) o 27044 (Units). El borrador usa 35804.
@@ -80,3 +84,20 @@ La fila 2 de la plantilla recorre la vista:
 - Si se reenvía WhatsApp del mismo despacho, el Excel nuevo trae el mismo `id`. Importarlo actualiza el pedido en borrador en vez de duplicarlo.
 - Con la app en Prototype, el bot crea el archivo en Drive igual. Un paso de correo quedaría limitado mientras la app no esté desplegada.
 - Cereza (Donar Dos, órdenes de entrega) queda fuera.
+
+## Paso a paso para aplicar y probar
+
+1. **Revisar la calidad en productos.** En PostgreSQL:
+   `SELECT id, producto, calidad, cc FROM appsheet.despacho_productos ORDER BY id;`
+   Si `calidad` muestra `ADS124`…, seguir. Si muestra el nombre (`PRIMERA SUPERMERCADO`), avisar antes de aplicar `02`.
+2. **Aplicar los SQL en orden:** `01`, `02`, `03`, `04`. Revisar:
+   `SELECT pedido_id, estado_linea, estado_pedido, partner_id, product_id, product_uom_qty, analytic_distribution FROM appsheet.odoo_import_venta_pimenton ORDER BY orden_pedido, orden_linea;`
+   Las líneas que no están `OK` dicen el motivo en `estado_linea`.
+3. **Configurar AppSheet** con los pasos de la sección "Pasos en AppSheet".
+4. **Despacho de prueba.** En la app, crear un Ingreso con un cliente real (no Donar Uno), un CC 616–631, calidad PRIMERA SUPERMERCADO y cantidad mayor que 0. Guardar.
+5. **Revisar la vista.** Con la consulta del paso 2, buscar el `id_conteo` del Ingreso nuevo. El pedido tiene que estar `OK`.
+6. **Apretar "Enviar WhatsApp y Odoo".** Se abre WhatsApp con el mensaje de siempre. En AppSheet: **Automation → Monitor** (o *Manage → Monitor → Audit History*) muestra si el bot corrió.
+7. **Revisar Drive** en `/Odoo/Despachos/`. Tiene que haber un archivo con el `pedido_id`.
+   - Sin archivo: revisar la condición del bot en el Monitor. Si `estado_pedido` no llegó a `OK`, puede que AppSheet todavía no vea la fila nueva en la vista. Esperar un minuto y volver a enviar.
+   - Archivo vacío: el bot leyó la vista antes de que tuviera la fila. Mismo arreglo.
+8. **Probar en Odoo** (solo consulta, sin guardar): Ventas → Pedidos → ⚙ → Importar registros → cargar el archivo → **Probar**. Si da error, copiar el mensaje y no importar.

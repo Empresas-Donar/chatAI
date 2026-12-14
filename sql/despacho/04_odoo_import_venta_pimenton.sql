@@ -19,6 +19,12 @@
 --
 -- Sin precio: Odoo usa la lista de precios del cliente.
 --
+-- Donar Uno no es cliente: queda fuera cualquier cliente cuyo nombre o
+-- nombre_odoo contenga "donar uno" (ej. "Agrícola Donar Uno Spa.").
+--
+-- fecha_cosecha es TEXT: se lee ISO (YYYY-MM-DD) o MM/DD/YYYY, como guarda
+-- AppSheet, y sale DD/MM/YYYY.
+--
 -- cliente y producto de Ingreso son Ref en AppSheet: el cruce acepta el
 -- nombre o el id (cliente_id, id_producto ASH…).
 -- =============================================================================
@@ -35,9 +41,11 @@ WITH base AS (
         i.rut,
         i.destino,
         CASE
-            WHEN i.fecha_cosecha::text ~ '^\d{4}-\d{2}-\d{2}'
-                THEN TO_CHAR(LEFT(i.fecha_cosecha::text, 10)::date, 'DD/MM/YYYY')
-            ELSE i.fecha_cosecha::text
+            WHEN i.fecha_cosecha ~ '^\d{4}-\d{2}-\d{2}'
+                THEN TO_CHAR(LEFT(i.fecha_cosecha, 10)::date, 'DD/MM/YYYY')
+            WHEN i.fecha_cosecha ~ '^\d{1,2}/\d{1,2}/\d{4}'
+                THEN TO_CHAR(TO_DATE(SPLIT_PART(i.fecha_cosecha, ' ', 1), 'MM/DD/YYYY'), 'DD/MM/YYYY')
+            ELSE i.fecha_cosecha
         END                                                           AS fecha_cosecha,
         dp.id_odoo_producto,
         dp.uom_odoo_id,
@@ -68,7 +76,8 @@ WITH base AS (
              LIMIT 1
       ) dp ON TRUE
      WHERE NULLIF(TRIM(i.cliente), '') IS NOT NULL
-       AND LOWER(TRIM(COALESCE(cl.cliente, i.cliente))) <> 'donar uno'
+       AND COALESCE(cl.cliente, i.cliente) NOT ILIKE '%donar uno%'
+       AND COALESCE(cl.nombre_odoo, '') NOT ILIKE '%donar uno%'
        AND i.fecha_limpia IS NOT NULL
 ),
 lineas AS (

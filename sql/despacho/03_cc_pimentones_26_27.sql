@@ -43,9 +43,11 @@ faltantes AS (
              OR c.id_odoo LIKE '%"' || nv.id_odoo || '"%'
      )
 )
-INSERT INTO appsheet.despacho_cc (id_producto, producto, id_odoo)
+INSERT INTO appsheet.despacho_cc (id_producto, producto, id_odoo, created_at, updated_at)
 SELECT 'ASH' || (base.n + f.orden),
        f.producto,
-       '{"' || f.id_odoo || '": 100}'
+       '{"' || f.id_odoo || '": 100}',
+       NOW(),
+       NOW()
   FROM faltantes f
  CROSS JOIN base;
