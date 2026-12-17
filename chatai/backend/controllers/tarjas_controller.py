@@ -5674,6 +5674,68 @@ async def download_tarjas_resumen_horas_pdf(
 # ===========================================================================
 
 
+def _jornadas_trabajador_rows(
+    cur,
+    fecha_inicio: str,
+    fecha_termino: str,
+    contratista: str | None = None,
+    empresa: str | None = None,
+) -> list[dict]:
+    """Distinct work dates per worker.
+
+    The bar sends the legal name. A harvest crew may only store the short
+    name on the scan. The same match as Detalle trabajador counts those
+    days. A date that also has a tarja counts once.
+    """
+    filters = ["fecha::date BETWEEN %s AND %s", not_tractorista_sql()]
+    params: list = [fecha_inicio, fecha_termino]
+    if contratista:
+        filters.append("contratista = %s")
+        params.append(contratista)
+    if empresa:
+        filters.append("nombre_campo = %s")
+        params.append(_empresa_to_campo(empresa))
+    where = "WHERE " + " AND ".join(filters)
+    cur.execute(
+        f"SELECT trabajador, {_RUT_SQL} AS rut_key, contratista, fecha::date::text AS fecha "
+        f"FROM appsheet.tarjas_pagos {where}",
+        params,
+    )
+    dates: dict[tuple, set] = {}
+    for row in _rows_to_dicts(cur):
+        key = (row["trabajador"] or "", row["rut_key"] or "", row["contratista"] or "")
+        dates.setdefault(key, set()).add(row["fecha"])
+
+    cosecha = _cosecha_if_open(
+        cur,
+        fecha_inicio,
+        fecha_termino,
+        contratista,
+        empresa,
+        blocked=False,
+    )
+    if cosecha:
+        for person in cosecha["personas_dias"]:
+            key = (
+                person["trabajador"] or "",
+                rut_key(person.get("rut")),
+                person.get("contratista") or "",
+            )
+            dates.setdefault(key, set()).add(person["fecha"])
+
+    rows = [
+        {
+            "trabajador": worker,
+            "rut_key": rut,
+            "contratista": name,
+            "jornadas": len(worked),
+        }
+        for (worker, rut, name), worked in dates.items()
+    ]
+    rows.sort(key=lambda row: (row["contratista"], row["trabajador"]))
+    return rows
+
+
 @router.get("/tarjas/jornadas-trabajador", response_class=HTMLResponse)
 async def tarjas_jornadas_trabajador_page(request: Request):
     return _templates.TemplateResponse(request, "tarjas_jornadas_trabajador.html")
@@ -5715,6 +5777,7 @@ async def get_tarjas_jornadas_trabajador(
     """Return jornada count (distinct work dates) per worker for the given period.
 
     Tractorista days are counted on Detalle tractorista, not here.
+    Harvest days count when the legal name or the short name matches.
     """
     if not _DATE_RE.match(fecha_inicio) or not _DATE_RE.match(fecha_termino):
         raise HTTPException(status_code=400, detail="Dates must be YYYY-MM-DD")
@@ -5726,28 +5789,11 @@ async def get_tarjas_jornadas_trabajador(
             status_code=503, detail="Error de conexión a la base de datos"
         )
 
-    filters = ["fecha::date BETWEEN %s AND %s", not_tractorista_sql()]
-    params: list = [fecha_inicio, fecha_termino]
-
-    if contratista:
-        filters.append("contratista = %s")
-        params.append(contratista)
-    if empresa:
-        filters.append("nombre_campo = %s")
-        params.append(_empresa_to_campo(empresa))
-
-    where = "WHERE " + " AND ".join(filters)
-
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                f"SELECT trabajador, {_RUT_SQL} AS rut_key, contratista, COUNT(DISTINCT fecha::date) AS jornadas "
-                f"FROM appsheet.tarjas_pagos {where} "
-                f"GROUP BY trabajador, {_RUT_SQL}, contratista "
-                "ORDER BY contratista, trabajador",
-                params,
+            rows = _jornadas_trabajador_rows(
+                cur, fecha_inicio, fecha_termino, contratista, empresa
             )
-            rows = _rows_to_dicts(cur)
     finally:
         conn.close()
 
@@ -5772,26 +5818,11 @@ async def download_tarjas_jornadas_trabajador_excel(
             status_code=503, detail="Error de conexión a la base de datos"
         )
 
-    filters = ["fecha::date BETWEEN %s AND %s", not_tractorista_sql()]
-    params: list = [fecha_inicio, fecha_termino]
-    if contratista:
-        filters.append("contratista = %s")
-        params.append(contratista)
-    if empresa:
-        filters.append("nombre_campo = %s")
-        params.append(_empresa_to_campo(empresa))
-
-    where = "WHERE " + " AND ".join(filters)
-
     try:
         with conn.cursor() as cur:
-            cur.execute(
-                f"SELECT trabajador, {_RUT_SQL} AS rut_key, contratista, COUNT(DISTINCT fecha::date) AS jornadas "
-                f"FROM appsheet.tarjas_pagos {where} "
-                f"GROUP BY trabajador, {_RUT_SQL}, contratista ORDER BY contratista, trabajador",
-                params,
+            rows = _jornadas_trabajador_rows(
+                cur, fecha_inicio, fecha_termino, contratista, empresa
             )
-            rows = _rows_to_dicts(cur)
     finally:
         conn.close()
 
@@ -5852,22 +5883,9 @@ def _build_jornadas_trabajador_html(
 ) -> str:
     """Shared by the standalone PDF endpoint and the bulk /reportes PDF
     (issue #116) — a single source of truth so both stay identical."""
-    filters = ["fecha::date BETWEEN %s AND %s", not_tractorista_sql()]
-    params: list = [fecha_inicio, fecha_termino]
-    if contratista:
-        filters.append("contratista = %s")
-        params.append(contratista)
-    if empresa:
-        filters.append("nombre_campo = %s")
-        params.append(_empresa_to_campo(empresa))
-    where = "WHERE " + " AND ".join(filters)
-    cur.execute(
-        f"SELECT trabajador, {_RUT_SQL} AS rut_key, contratista, COUNT(DISTINCT fecha::date) AS jornadas "
-        f"FROM appsheet.tarjas_pagos {where} "
-        f"GROUP BY trabajador, {_RUT_SQL}, contratista ORDER BY contratista, trabajador",
-        params,
+    rows = _jornadas_trabajador_rows(
+        cur, fecha_inicio, fecha_termino, contratista, empresa
     )
-    rows = _rows_to_dicts(cur)
 
     total = sum(int(r["jornadas"] or 0) for r in rows)
     # Explicit widths (table-layout:fixed) on a narrower-than-100% table —
@@ -6882,6 +6900,71 @@ def _query_notas_lines(cur, where, params):
     return rows
 
 
+def _cosecha_notas_rows(cur, fecha_inicio, fecha_termino, contratista, campo):
+    """Harvest lines for the credit note, priced as Costo Empresa.
+
+    The bar sends the legal name. The scan may only store the short name.
+    Same lines as the purchase order.
+    """
+    from .purchase_orders_controller import cosecha_odoo_lines
+
+    rows = []
+    for line in cosecha_odoo_lines(
+        cur, contratista, campo or None, fecha_inicio, fecha_termino
+    ):
+        if not line.get("total"):
+            continue
+        rows.append(
+            {
+                "tipo_pago": line.get("tipo_pago") or "trato",
+                "cc": line.get("cc") or "",
+                "nombre_cc": line.get("cultivo") or line.get("Nombre CC") or "",
+                "valor_odoo": None,
+                "labor": line.get("labor") or COSECHA_LABOR,
+                "jornadas": line.get("jornadas"),
+                "total_trabajado": line.get("total_trabajado") or 0,
+                "total_pagar": float(line.get("total") or 0),
+                "total_unitario": line.get("total_unitario"),
+            }
+        )
+    return rows
+
+
+def _load_notas(cur, fecha_inicio, fecha_termino, contratista, campo):
+    """Credit-note lines and the farm label. Harvest days are included."""
+    filters = [
+        "fecha::date BETWEEN %s AND %s",
+        "contratista = %s",
+        "estado = 'Aprobado'",
+        not_tractorista_sql(),
+    ]
+    params: list = [fecha_inicio, fecha_termino, contratista]
+    if campo:
+        filters.append("nombre_campo = %s")
+        params.append(campo)
+    where = "WHERE " + " AND ".join(filters)
+    rows = _query_notas_lines(cur, where, params)
+    cur.execute(
+        f"""
+        SELECT DISTINCT nombre_campo
+        FROM appsheet.tarjas_pagos
+        {where}
+        AND nombre_campo IS NOT NULL
+        ORDER BY nombre_campo
+        """,
+        params,
+    )
+    campos = [r[0] for r in cur.fetchall() if r[0]]
+    nombre_campo = (
+        campo
+        or (campos[0] if len(campos) == 1 else " / ".join(campos) if campos else "")
+    )
+    rows.extend(
+        _cosecha_notas_rows(cur, fecha_inicio, fecha_termino, contratista, campo)
+    )
+    return rows, nombre_campo
+
+
 @router.get("/api/tarjas/notas")
 async def get_tarjas_notas(
     fecha_inicio: str = Query(...),
@@ -6899,40 +6982,11 @@ async def get_tarjas_notas(
             status_code=503, detail="Error de conexión a la base de datos"
         )
 
-    filters = [
-        "fecha::date BETWEEN %s AND %s",
-        "contratista = %s",
-        "estado = 'Aprobado'",
-        not_tractorista_sql(),
-    ]
-    params: list = [fecha_inicio, fecha_termino, contratista]
-
-    if campo:
-        filters.append("nombre_campo = %s")
-        params.append(campo)
-
-    where = "WHERE " + " AND ".join(filters)
-
     try:
         with conn.cursor() as cur:
-            rows = _query_notas_lines(cur, where, params)
-
-            cur.execute(
-                f"""
-                SELECT DISTINCT nombre_campo
-                FROM appsheet.tarjas_pagos
-                {where}
-                AND nombre_campo IS NOT NULL
-                ORDER BY nombre_campo
-            """,
-                params,
+            rows, nombre_campo = _load_notas(
+                cur, fecha_inicio, fecha_termino, contratista, campo
             )
-            campos = [r[0] for r in cur.fetchall() if r[0]]
-            nombre_campo = (
-                campo
-                or (campos[0] if len(campos) == 1 else " / ".join(campos) if campos else "")
-            )
-
     finally:
         conn.close()
 
@@ -6984,6 +7038,7 @@ async def export_tarjas_notas_odoo(
     # Auto-sync unmapped labores (same as purchase orders export)
     from .purchase_orders_controller import (
         _sync_labores,
+        cosecha_odoo_lines,
         costo_empresa_odoo_lines,
         group_odoo_export_rows,
     )
@@ -6997,6 +7052,11 @@ async def export_tarjas_notas_odoo(
         with conn.cursor() as cur:
             priced = costo_empresa_odoo_lines(
                 cur, contratista, campo, fecha_inicio, fecha_termino
+            )
+            priced.extend(
+                cosecha_odoo_lines(
+                    cur, contratista, campo, fecha_inicio, fecha_termino
+                )
             )
             rows, excluded_amount = group_odoo_export_rows(priced)
     finally:
@@ -8014,31 +8074,10 @@ async def notas_print_pdf(
             status_code=503, detail="Error de conexión a la base de datos"
         )
 
-    filters = [
-        "fecha::date BETWEEN %s AND %s",
-        "contratista = %s",
-        "estado = 'Aprobado'",
-        not_tractorista_sql(),
-    ]
-    params: list = [fecha_inicio, fecha_termino, contratista]
-    if campo:
-        filters.append("nombre_campo = %s")
-        params.append(campo)
-    where = "WHERE " + " AND ".join(filters)
-
     try:
         with conn.cursor() as cur:
-            rows = _query_notas_lines(cur, where, params)
-
-            cur.execute(
-                f"SELECT DISTINCT nombre_campo FROM appsheet.tarjas_pagos {where} "
-                "AND nombre_campo IS NOT NULL ORDER BY nombre_campo",
-                params,
-            )
-            campos = [r[0] for r in cur.fetchall() if r[0]]
-            nombre_campo = (
-                campo
-                or (campos[0] if len(campos) == 1 else " / ".join(campos) if campos else "")
+            rows, nombre_campo = _load_notas(
+                cur, fecha_inicio, fecha_termino, contratista, campo
             )
     finally:
         conn.close()

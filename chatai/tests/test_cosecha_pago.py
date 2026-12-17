@@ -611,3 +611,113 @@ def test_modified_floor_squares_detail_purchase_order_and_billing():
             _assert_surfaces_square(cur, "2026-10-29", "2026-10-29", None)
     finally:
         conn.close()
+
+
+def test_jornadas_counts_harvest_days_by_legal_or_short_name():
+    """Jornadas por trabajador follows Detalle trabajador.
+
+    The bar sends the legal name. The scan may store only the short name.
+    November 2026 for Servicios Los Molinos Spa has harvest days and no tarjas.
+    """
+    from controllers.tarjas_controller import _jornadas_trabajador_rows
+    from tarjas_empresa import not_tractorista_sql
+
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            legal = _jornadas_trabajador_rows(
+                cur, "2026-11-01", "2026-11-30", "Servicios Los Molinos Spa", "ZUÑIGA"
+            )
+            short = _jornadas_trabajador_rows(
+                cur, "2026-11-01", "2026-11-30", "Alex Careño", "ZUÑIGA"
+            )
+            spelled = _jornadas_trabajador_rows(
+                cur, "2026-11-01", "2026-11-30", "Alex Carreño", "ZUÑIGA"
+            )
+            cur.execute(
+                f"""
+                SELECT trabajador,
+                       regexp_replace(upper(COALESCE(rut_trabajador, '')), '[^0-9K]', '', 'g'),
+                       COUNT(DISTINCT fecha::date)
+                FROM appsheet.tarjas_pagos
+                WHERE fecha::date BETWEEN %s AND %s
+                  AND contratista = %s
+                  AND {not_tractorista_sql()}
+                GROUP BY 1, 2
+                """,
+                ("2026-07-01", "2026-07-15", "HERBI ML SPA"),
+            )
+            tarjas = {
+                (worker or "", rut or ""): int(days)
+                for worker, rut, days in cur.fetchall()
+            }
+            herbi = _jornadas_trabajador_rows(
+                cur, "2026-07-01", "2026-07-15", "HERBI ML SPA", None
+            )
+    finally:
+        conn.close()
+
+    def index(rows):
+        return {(row["trabajador"], row["rut_key"]): row["jornadas"] for row in rows}
+
+    assert index(legal) == index(short) == index(spelled)
+    assert index(legal)[("Boris rivero", "443543465")] == 3
+    assert index(legal)[("Luis ramirez", "288558582")] == 2
+    assert sum(row["jornadas"] for row in legal) == 55
+    assert len(legal) == 37
+    assert {row["contratista"] for row in legal} == {"Servicios Los Molinos Spa"}
+    assert tarjas
+    counted = index(herbi)
+    for key, days in tarjas.items():
+        assert counted[key] >= days
+
+
+def test_notas_includes_harvest_for_legal_or_short_name():
+    """Nota de crédito follows the purchase order for a harvest-only crew.
+
+    Servicios Los Molinos Spa has no tarjas in November 2026. The scans
+    are stored as Alex Careño / Alex Carreño. The note bills Costo Empresa.
+    """
+    import asyncio
+
+    from controllers.purchase_orders_controller import cosecha_odoo_lines
+    from controllers.tarjas_controller import get_tarjas_notas
+    from tarjas_empresa import total_empresa
+
+    def load(name):
+        return asyncio.run(
+            get_tarjas_notas(
+                fecha_inicio="2026-11-01",
+                fecha_termino="2026-11-30",
+                campo="ZUÑIGA",
+                contratista=name,
+            )
+        )
+
+    legal = load("Servicios Los Molinos Spa")
+    short = load("Alex Careño")
+    spelled = load("Alex Carreño")
+    conn = get_connection()
+    try:
+        with conn.cursor() as cur:
+            lines = cosecha_odoo_lines(
+                cur,
+                "Servicios Los Molinos Spa",
+                "ZUÑIGA",
+                "2026-11-01",
+                "2026-11-30",
+            )
+    finally:
+        conn.close()
+
+    billed = sum(float(line["total"]) for line in lines)
+    assert legal["rows"]
+    assert legal["nombre_campo"] == "ZUÑIGA"
+    assert legal["total_general"] == billed
+    assert legal["total_general"] == float(total_empresa("trato", 2_000_800))
+    assert legal["total_aldia"] == 0
+    assert {row["labor"] for row in legal["rows"]} == {"COSECHA"}
+    assert short["total_general"] == spelled["total_general"] == legal["total_general"]
+    assert {(row["cc"], row["total_pagar"]) for row in short["rows"]} == {
+        (row["cc"], row["total_pagar"]) for row in legal["rows"]
+    }
