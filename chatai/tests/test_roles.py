@@ -51,12 +51,13 @@ EXPECTED_ADMINS = [
     "jgh@empresasdonar.cl",
     "gestion@empresasdonar.cl",
     "remuneraciones@empresasdonar.cl",
-]
-
-EXPECTED_USERS = [
+    # Promoted from the roles screen on 10 Dec 2026.
     "administracion@empresasdonar.cl",
     "contabilidad@empresasdonar.cl",
     "adquisiciones@empresasdonar.cl",
+]
+
+EXPECTED_USERS = [
     "operacionesislademaipo@empresasdonar.cl",
     "operacioneszuniga@empresasdonar.cl",
     "tecnicozuniga@empresasdonar.cl",
