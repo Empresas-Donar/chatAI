@@ -187,7 +187,7 @@ app.include_router(reports.router,         dependencies=_auth)
 
 @app.get("/", dependencies=_auth)
 async def root_redirect():
-    return RedirectResponse(url="/chat", status_code=302)
+    return RedirectResponse(url="/dashboard", status_code=302)
 
 
 @app.get("/health", dependencies=_auth)

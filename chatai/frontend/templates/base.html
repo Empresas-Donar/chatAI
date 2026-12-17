@@ -21,11 +21,6 @@
 #}
 {% set nav_menu = [
   {
-    "href": "/chat",
-    "label": "Chat IA",
-    "icon": "pulse",
-  },
-  {
     "label": "Catálogo de Reportes",
     "icon": "apps",
     "children": [
@@ -132,6 +127,7 @@
     "admin_only": true,
     "children": [
       { "href": "/migrador",           "label": "Appsheet to PostgreSQL" },
+      { "href": "/chat",               "label": "Chat IA" },
       { "href": "/chat/prompt-editor", "label": "Prompt del sistema" },
       { "href": "/looker",             "label": "Looker Studio" },
       { "href": "/utilidades/roles",   "label": "Roles de usuario" },

@@ -111,7 +111,7 @@ async def google_callback(request: Request):
         return RedirectResponse(url="/login?error=domain", status_code=302)
 
     logger.info("Google login success: %s", email)
-    response = RedirectResponse(url="/chat", status_code=302)
+    response = RedirectResponse(url="/dashboard", status_code=302)
     set_session(response, email)
     set_google_token(response, access_token)
     return response
