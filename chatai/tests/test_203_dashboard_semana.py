@@ -112,25 +112,6 @@ def test_projection_uses_last_week_shape():
     assert ds.projection(0, 0, 0, 0) is None
 
 
-def test_odoo_issues_flags_unmapped_labor_and_bad_cc():
-    from controllers.purchase_orders_controller import _analytic_export_json
-
-    rows = [
-        ("ZUÑIGA", "PLP", "PODA", "410", "1.1", '{"410": 100}', 3),
-        ("ZUÑIGA", "PLP", "AMARRA X", "410", None, '{"410": 100}', 2),
-        ("ZUÑIGA", "GOMEZ", "PODA", "411", "1.1", '{"411": null}', 1),
-        ("ZUÑIGA", "GOMEZ", "RIEGO", "412", "1.2", None, 4),
-        ("ZUÑIGA", "GOMEZ", "RIEGO", "413", "1.2", '{"413": 60, "414": 30}', 1),
-    ]
-    out = ds.odoo_issues(rows, _analytic_export_json)
-    assert [(r["contratista"], r["labor"], r["motivo"]) for r in out] == [
-        ("GOMEZ", "PODA", "CC incompleto o sin mapear"),
-        ("GOMEZ", "RIEGO", "CC incompleto o sin mapear"),
-        ("GOMEZ", "RIEGO", "CC incompleto o sin mapear"),
-        ("PLP", "AMARRA X", "Labor sin mapear en Odoo"),
-    ]
-
-
 def test_cosecha_counts_floor_once_and_people_once():
     detalle = {"rows": [
         # query_detalle rows: one per person and day; the floor is already once per day.
@@ -193,7 +174,7 @@ def test_week_pdf_has_the_panel_numbers():
         "acumulado": 145000.0, "anterior_misma_ventana": 100000.0,
         "anterior_total": 300000.0, "proyeccion": 435000,
         "campos": ds.by_campo([("ZUÑIGA", "PLP <x>", "Trato", 100000)]),
-        "odoo_pendientes": [], "cosecha": [], "calendario": cal,
+        "cosecha": [], "calendario": cal,
     }
     html = dashboard_semana_pdf.render(data, "ZUÑIGA", None, "")
     assert "Semana de cierre en curso" in html
@@ -256,9 +237,8 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     ]
     campos = [("ZUÑIGA", "PLP", "Trato", 100000), ("ZUÑIGA", "PLP", "Al Día", 100000)]
     prev_campos = [("ZUÑIGA", "PLP", "Trato", 100000)]
-    odoo = [("ZUÑIGA", "PLP", "AMARRA X", "410", None, '{"410": 100}', 2)]
     cal_rows = [(D(2026, 12, 8), "GOMEZ"), (D(2026, 12, 9), "PLP")]
-    cur = _Cursor([daily, campos, prev_campos, odoo, cal_rows])
+    cur = _Cursor([daily, campos, prev_campos, cal_rows])
     monkeypatch.setattr(dash, "get_connection", lambda: _Conn(cur))
     monkeypatch.setattr(dash, "query_detalle", lambda *a, **k: {"rows": []})
     monkeypatch.setattr(dash.datetime, "datetime", _FixedNow)
@@ -275,11 +255,11 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     assert out["campos"][0]["total"] == 295000.0
     assert out["campos"][0]["anterior"] == 145000.0
     assert out["proyeccion"] == round(295000 * 395000 / 295000)
-    assert out["odoo_pendientes"][0]["motivo"] == "Labor sin mapear en Odoo"
+    assert "odoo_pendientes" not in out
     assert out["cosecha"] == []
     assert out["calendario"]["dias"][0]["alertas"] == ["GOMEZ"]
-    assert "estado" not in cur.calls[4][0]
-    assert cur.calls[4][1][:2] == [D(2026, 12, 6), D(2026, 12, 11)]
+    assert "estado" not in cur.calls[3][0]
+    assert cur.calls[3][1][:2] == [D(2026, 12, 6), D(2026, 12, 11)]
     for sql, params in cur.calls:
         assert "LOWER(TRIM(tipo_pago)) = 'tractorista'" in sql
         assert "nombre_campo = %s" in sql
@@ -289,7 +269,7 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     for sql, _ in cur.calls:
         assert "estado" not in sql  # every registered row, approved or not
     assert cur.calls[2][1][:2] == [D(2026, 12, 2), D(2026, 12, 4)]
-    assert "tarjas_reporte_odoo" in cur.calls[3][0]
+    assert all("tarjas_reporte_odoo" not in sql for sql, _ in cur.calls)
 
 
 # ── Entry, menu and JS ─────────────────────────────────────────────────

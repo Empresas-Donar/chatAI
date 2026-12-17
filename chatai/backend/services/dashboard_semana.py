@@ -123,32 +123,6 @@ def by_campo(rows, previous=()) -> list[dict]:
     return out
 
 
-def odoo_issues(rows, valid_analytic) -> list[dict]:
-    """Lines the Odoo export would leave out: labor without product, or a bad CC.
-
-    rows: (nombre_campo, contratista, labor, cc, product_id, analytic, filas).
-    valid_analytic: returns the export JSON or None (purchase_orders_controller).
-    """
-    out = []
-    for campo, contratista, labor, cc, product_id, analytic, filas in rows:
-        if not product_id:
-            reason = "Labor sin mapear en Odoo"
-        elif valid_analytic(analytic) is None:
-            reason = "CC incompleto o sin mapear"
-        else:
-            continue
-        out.append({
-            "campo": campo,
-            "contratista": contratista,
-            "labor": labor,
-            "cc": cc,
-            "motivo": reason,
-            "filas": int(filas or 0),
-        })
-    out.sort(key=lambda r: (r["campo"] or "", r["contratista"] or "", r["labor"] or ""))
-    return out
-
-
 def cosecha_by_predio(detalle: dict) -> list[dict]:
     """Per predio harvest totals from query_detalle rows (one row per person and day).
 

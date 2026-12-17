@@ -324,8 +324,6 @@ function renderWeek(data) {
       (data.anterior_total ? ` · ${changeBadge(data.proyeccion, data.anterior_total)} vs cerrada` : '');
   }
 
-  renderOdooIssues(data.odoo_pendientes || []);
-
   renderWeekDays(data);
 
   const tbody = document.getElementById('week-campos');
@@ -380,23 +378,6 @@ function renderWeekDays(data) {
       <div class="cal-dots">${dots}</div>
     </${tag}>`;
   }).join('');
-}
-
-function renderOdooIssues(rows) {
-  const box = document.getElementById('week-odoo');
-  if (!rows.length) {
-    box.hidden = true;
-    return;
-  }
-  document.getElementById('week-odoo-rows').innerHTML = rows.map(r => `<tr>
-      <td>${esc(r.campo)}</td>
-      <td>${esc(r.contratista)}</td>
-      <td>${esc(r.labor)}</td>
-      <td>${esc(r.cc)}</td>
-      <td><span class="cc-badge cc-badge-archived">${esc(r.motivo)}</span></td>
-      <td class="num">${fmtNum.format(r.filas)}</td>
-    </tr>`).join('');
-  box.hidden = false;
 }
 
 function fmtPrecio(list) {

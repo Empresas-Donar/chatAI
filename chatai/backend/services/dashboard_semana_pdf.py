@@ -79,20 +79,6 @@ def render(data: dict, empresa: str | None, contratista: str | None, logo_b64: s
     if not campo_rows:
         campo_rows.append("<tr><td colspan='3'>Sin tarjas registradas en la semana</td></tr>")
 
-    odoo = data.get("odoo_pendientes") or []
-    odoo_html = ""
-    if odoo:
-        rows = "".join(
-            f"<tr><td>{escape(r['campo'] or '')}</td><td>{escape(r['contratista'] or '')}</td>"
-            f"<td>{escape(r['labor'] or '')}</td><td>{escape(str(r['cc'] or ''))}</td>"
-            f"<td>{escape(r['motivo'])}</td><td class='num'>{r['filas']}</td></tr>"
-            for r in odoo
-        )
-        odoo_html = f"""
-        <h3 class="warn">Antes del cierre: líneas que no entrarían al export Odoo</h3>
-        <table><tr><th>Campo</th><th>Contratista</th><th>Labor</th><th>CC</th>
-        <th>Motivo</th><th class="num">Filas</th></tr>{rows}</table>"""
-
     cosecha = data.get("cosecha") or []
     cosecha_html = ""
     if cosecha:
@@ -146,5 +132,5 @@ def render(data: dict, empresa: str | None, contratista: str | None, logo_b64: s
     <table><tr><th>Campo / contratista</th><th class="num">Costo empresa</th>
     <th class="num">vs semana anterior</th></tr>{''.join(campo_rows)}</table>
     <p class="note">Suma todas las tarjas registradas, aprobadas o no. Trato × 1,45; Al día × 1,50; otros × 1,0. Sin tractoristas.</p>
-    {odoo_html}{cosecha_html}
+    {cosecha_html}
     </body></html>"""

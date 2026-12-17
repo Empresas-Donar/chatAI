@@ -21,7 +21,6 @@ from fastapi.templating import Jinja2Templates
 
 from auth import require_auth
 from db import get_connection
-from controllers.purchase_orders_controller import _analytic_export_json
 from controllers.tarjas_controller import _logo_b64, _render_pdf
 from services import dashboard_semana, dashboard_semana_pdf
 from services.cosecha_rendimiento import query_detalle
@@ -379,7 +378,6 @@ def _week_payload(fecha, empresa, contratista) -> dict:
 
             campos = []
             cosecha = []
-            odoo = []
             calendar_rows = []
             if week["ultimo_dia"] is not None:
                 cur.execute(
@@ -404,27 +402,6 @@ def _week_payload(fecha, empresa, contratista) -> dict:
                     [week["anterior_inicio"], week["anterior_ventana_termino"], *scope_params],
                 )
                 campos = dashboard_semana.by_campo(current_rows, cur.fetchall())
-
-                odoo_scope, odoo_params = _scope_sql(empresa, None)
-                if contratista:
-                    odoo_scope += ' AND "Vendedor" = %s'
-                    odoo_params.append(contratista)
-                cur.execute(
-                    f"""
-                    SELECT nombre_campo, "Vendedor",
-                           "Lineas del pedido/Producto/Nombre",
-                           "Lineas del pedido/Código de Distribución Analítica/Código",
-                           MAX("order_line/product_id"),
-                           MAX("order_line/analytic_distribution"),
-                           COUNT(*)
-                    FROM appsheet.tarjas_reporte_odoo
-                    WHERE fecha BETWEEN %s AND %s
-                      AND {not_tractorista_sql()}{odoo_scope}
-                    GROUP BY 1, 2, 3, 4
-                    """,
-                    [week["inicio"], week["ultimo_dia"], *odoo_params],
-                )
-                odoo = dashboard_semana.odoo_issues(cur.fetchall(), _analytic_export_json)
 
                 # Calendar: registration, any estado. Three days back feed the alert.
                 cur.execute(
@@ -479,7 +456,6 @@ def _week_payload(fecha, empresa, contratista) -> dict:
             acumulado, prev_window, prev_total, week["transcurridos"]
         ),
         "campos": campos,
-        "odoo_pendientes": odoo,
         "calendario": dashboard_semana.calendar(week, calendar_rows),
         "cosecha": cosecha,
     }

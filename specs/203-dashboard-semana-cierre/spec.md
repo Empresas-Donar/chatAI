@@ -72,10 +72,10 @@ el dashboard igual propone la semana en curso.
 ## Mejoras pedidas en el hilo (10/12/2026)
 
 - **Proyección al martes:** acumulado × (total semana cerrada anterior / misma ventana anterior). Sin semana anterior, promedio diario × 7. El martes es el total real.
-- **Antes del cierre:** líneas de `tarjas_reporte_odoo` de la semana sin `product_id` (labor sin mapear) o con `analytic_distribution` inválida (vacía, nula o que no suma 100), con la misma validación del export Odoo (`_analytic_export_json`).
+- **Antes del cierre (retirado 17/12/2026):** el bloque de líneas que no entrarían al export Odoo se quitó a pedido del usuario mientras la conexión con BigQuery presenta errores.
 - **Campo y contratista vs semana anterior:** variación contra la misma ventana de la semana cerrada anterior.
 - **Cosecha:** capachos por persona y día, y precio del trato del último día con escaneos.
 - **Calendario por contratista** (dentro de las 7 casillas de la semana de cierre en curso): un punto de color por contratista con tarjas registradas ese día, en cualquier estado. Alerta ⚠ cuando un contratista tuvo tarjas en alguno de los 3 días anteriores y no tiene ese día. Las alertas se apagan con un interruptor o se silencian por contratista; la preferencia queda en el navegador (localStorage `donar.dashboard.alertas`).
 - **Semanas anteriores:** flechas ‹ › en el panel para ver semanas cerradas (miércoles a martes) sin tocar la barra global; "Volver a la semana en curso" regresa.
 - **Faltan datos:** un día ya transcurrido sin ninguna tarja registrada (cualquier estado) se marca en su casilla.
-- **Exportar PDF:** `GET /api/dashboard/semana/pdf` con los mismos parámetros; mismo contenido del panel (KPI, días, campo → contratista, export Odoo, cosecha).
+- **Exportar PDF:** `GET /api/dashboard/semana/pdf` con los mismos parámetros; mismo contenido del panel (KPI, días, campo → contratista, cosecha).
