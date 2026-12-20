@@ -15,6 +15,10 @@
 //   GLOBAL_FILTER_IDS, STORAGE_KEY
 //   getGlobalFilters(), saveGlobalFilters(), currentWeekRange()
 //   window.globalFiltersReady — Promise resolved after selects are populated
+//
+// window.globalFilterDatesLocal = true: the page shows dates of its own (the
+// dashboard's running week). They are not saved to sessionStorage, the URL
+// or nav links, so other reports keep their default week.
 
 'use strict';
 
@@ -134,6 +138,10 @@ function getGlobalFilters() {
   return out;
 }
 
+function _datesAreLocal() {
+  return window.globalFilterDatesLocal === true;
+}
+
 function _isReportPath(path) {
   return REPORT_PREFIXES.some(p => path === p || path.startsWith(p + '/'));
 }
@@ -155,7 +163,8 @@ function decorateNavLinks() {
     }
     if (!_isReportPath(url.pathname)) return;
     GLOBAL_FILTER_IDS.forEach(id => {
-      if (values[id]) url.searchParams.set(id, values[id]);
+      const local = _datesAreLocal() && DATE_IDS.includes(id);
+      if (values[id] && !local) url.searchParams.set(id, values[id]);
       else url.searchParams.delete(id);
     });
     const qs = url.searchParams.toString();
@@ -169,7 +178,8 @@ function _syncUrlFromGlobals() {
   GLOBAL_FILTER_IDS.forEach(id => {
     const el = _el(id);
     const val = el ? el.value : '';
-    if (val) params.set(id, val);
+    const local = _datesAreLocal() && DATE_IDS.includes(id);
+    if (val && !local) params.set(id, val);
     else params.delete(id);
   });
   const qs = params.toString();
@@ -192,12 +202,14 @@ function saveGlobalFilters() {
     const hasOption = Array.from(el.options).some(o => o.value === prev);
     if (!hasOption) data[id] = prev;
   });
-  try {
-    sessionStorage.setItem(DATE_SESSION_KEY, JSON.stringify({
-      'fil-from': data['fil-from'] || '',
-      'fil-to': data['fil-to'] || '',
-    }));
-  } catch (_) { /* quota / private mode */ }
+  if (!_datesAreLocal()) {
+    try {
+      sessionStorage.setItem(DATE_SESSION_KEY, JSON.stringify({
+        'fil-from': data['fil-from'] || '',
+        'fil-to': data['fil-to'] || '',
+      }));
+    } catch (_) { /* quota / private mode */ }
+  }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       'fil-empresa': data['fil-empresa'] || '',
