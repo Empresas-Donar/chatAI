@@ -4,7 +4,7 @@ Regression tests for issue #136: Tarjas App → Registros de campo timeline.
 Verifies:
 1. Page route /tarjas/registros-campo exists in the controller.
 2. API routes exist (/api/tarjas/registros-campo and /filters).
-3. Nav in base.html has subgroup "App" and leaf "Calendario" (no "Registros de campo").
+3. Nav in base.html keeps leaf "Calendario" and hides "Registros de campo".
 4. SQL uses parameterized fecha::date BETWEEN %s AND %s.
 5. UI dates are DD/MM/YYYY.
 6. Query is ordered newest-first.
@@ -153,11 +153,14 @@ def test_136_excel_route_exists():
 
 def test_136_nav_has_app_subgroup_and_leaf():
     html = _base_html()
-    assert '"label": "App"' in html
+    landing = (
+        Path(__file__).parent.parent / "frontend" / "templates" / "tarjas_landing.html"
+    ).read_text(encoding="utf-8")
     assert '"label": "Registros de campo"' not in html
     assert '"href": "/tarjas/registros-campo"' not in html
-    assert '"label": "Calendario"' in html
-    assert '"href": "/tarjas/calendario"' in html
+    assert 'href="/tarjas/registros-campo"' not in landing
+    assert "Calendario" in landing
+    assert 'href="/tarjas/calendario"' in landing
 
 
 def test_136_sql_uses_parameterized_date_between():

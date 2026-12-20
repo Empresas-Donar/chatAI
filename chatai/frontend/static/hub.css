@@ -1,0 +1,371 @@
+/* hub.css — intranet launcher and module landings. Scoped to .hub-* */
+
+.hub-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
+}
+
+.hub-hero {
+  margin-bottom: 32px;
+}
+
+.hub-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--earth);
+}
+
+.hub-kicker a {
+  color: var(--earth);
+  text-decoration: none;
+}
+
+.hub-kicker a:hover {
+  color: var(--terra);
+}
+
+.hub-hero h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.hub-hero h1::after {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 3px;
+  margin-top: 10px;
+  background: var(--terra);
+  border-radius: 2px;
+}
+
+.hub-lead {
+  margin: 12px 0 0;
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+.hub-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.hub-grid--two {
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 640px) {
+  .hub-grid,
+  .hub-grid--two {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hub-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.hub-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 240px;
+  padding: 22px 20px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.hub-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold-mid);
+  box-shadow: var(--shadow-md);
+}
+
+.hub-card:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: 3px;
+}
+
+.hub-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  background: var(--gold-light);
+  color: var(--earth);
+}
+
+.hub-card--tarjas .hub-card-icon {
+  background: var(--terra-light);
+  color: var(--terra);
+}
+
+.hub-card--sensors .hub-card-icon {
+  background: var(--green-light);
+  color: var(--green);
+}
+
+.hub-card--config .hub-card-icon {
+  background: var(--earth-light);
+  color: var(--earth);
+}
+
+.hub-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.hub-card p {
+  margin: 0;
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.hub-card-cta {
+  margin-top: 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--terra);
+}
+
+.hub-card--paused {
+  background: var(--bg-warm);
+  border-style: dashed;
+  border-color: var(--gold-mid);
+}
+
+.hub-card--paused .hub-card-icon {
+  background: var(--gold-light);
+  color: var(--earth);
+}
+
+.hub-card--paused .hub-card-cta {
+  color: var(--earth);
+}
+
+.hub-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hub-chat {
+  margin: 28px 0 0;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.hub-chat a {
+  color: var(--terra);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.hub-chat a:hover {
+  text-decoration: underline;
+}
+
+.hub-group {
+  margin-bottom: 28px;
+  padding: 20px 20px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.hub-group h2 {
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--gold-light);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--earth);
+}
+
+.hub-link-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+
+@media (min-width: 640px) {
+  .hub-link-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.hub-link-grid a {
+  display: block;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition: border-color 0.12s, background 0.12s, color 0.12s;
+}
+
+.hub-link-grid a:hover {
+  border-color: var(--gold-mid);
+  background: var(--gold-light);
+  color: var(--ink);
+}
+
+.hub-link-grid a:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: 2px;
+}
+
+.hub-settings {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.hub-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.12s;
+}
+
+.hub-settings-row:last-child {
+  border-bottom: none;
+}
+
+.hub-settings-row:hover {
+  background: var(--gold-light);
+}
+
+.hub-settings-row:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: -2px;
+}
+
+.hub-settings-row strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.hub-settings-row em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.hub-settings-go {
+  color: var(--terra);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.hub-construction {
+  max-width: 560px;
+  margin: 48px auto 0;
+  padding: 36px 32px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--gold-mid);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.hub-construction .hub-badge {
+  position: static;
+  display: inline-block;
+  margin-bottom: 16px;
+}
+
+.hub-construction h1 {
+  margin: 0 0 10px;
+  font-size: 28px;
+  color: var(--ink);
+}
+
+.hub-construction p {
+  margin: 0 0 22px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.hub-construction-back {
+  display: inline-block;
+  padding: 9px 16px;
+  border-radius: var(--radius);
+  background: var(--terra);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.hub-construction-back:hover {
+  background: var(--terra-dark);
+}
+
+.hub-construction-back:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+@media (max-width: 639px) {
+  .hub-page {
+    padding: 28px 16px 48px;
+  }
+
+  .hub-hero h1 {
+    font-size: 26px;
+  }
+
+  .hub-card {
+    min-height: 0;
+  }
+}

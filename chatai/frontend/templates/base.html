@@ -12,136 +12,67 @@
 </head>
 <body>
 
-{# ── Navigation menu structure ──
-   Levels:
-     top-level:  { href, label, icon }  OR  { label, icon, children: [...] }
-     group:      { label, icon, children: [ subgroup | leaf ] }
-     subgroup:   { label, children: [ leaf ] }
-     leaf:       { href, label }
+{# ── Module-aware navigation ──
+   Hub: Chat IA only. Inside a module: Inicio + that module's pages.
 #}
+{% set _path = request.url.path %}
+{% set _is_config = _path == '/configuracion' or _path.startswith('/utilidades') or _path in ['/migrador', '/looker', '/chat/prompt-editor'] %}
+{% set _is_chat = _path.startswith('/chat') and _path != '/chat/prompt-editor' %}
+{% set _is_sensors = _path == '/sensores' or _path.startswith('/sensors') %}
+{% set _is_despacho = _path.startswith('/despacho') %}
+{% set _is_tarjas = _path == '/tarjas' or _path.startswith('/tarjas/') or _path.startswith('/dashboard') or _path.startswith('/reportes') or _path.startswith('/odoo') or _path.startswith('/cosecha') %}
+
+{% if _is_tarjas %}
 {% set nav_menu = [
+  { "href": "/", "label": "Inicio", "icon": "home" },
+  { "href": "/tarjas", "label": "Tarjas", "icon": "clipboard" },
+  { "href": "/chat", "label": "Chat IA", "icon": "pulse" },
+] %}
+{% elif _is_sensors %}
+{% set nav_menu = [
+  { "href": "/", "label": "Inicio", "icon": "home" },
+  { "href": "/sensores", "label": "Sensores", "icon": "pulse" },
+  { "href": "/sensors", "label": "Inventario", "icon": "apps" },
+  { "href": "/sensors/status", "label": "Estado diario", "icon": "pulse" },
+  { "href": "/chat", "label": "Chat IA", "icon": "pulse" },
+] %}
+{% elif _is_config %}
+{% set nav_menu = [
+  { "href": "/", "label": "Inicio", "icon": "home" },
   {
-    "href": "/chat",
-    "label": "Chat IA",
-    "icon": "pulse",
-  },
-  {
-    "label": "Catálogo de Reportes",
-    "icon": "apps",
-    "children": [
-      {
-        "label": "Dashboard",
-        "icon": "home",
-        "children": [
-          { "href": "/dashboard", "label": "Resumen general" },
-        ]
-      },
-      {
-        "label": "Tarjas",
-        "icon": "clipboard",
-        "children": [
-          {
-            "label": "Contratistas",
-            "children": [
-              { "href": "/tarjas/detalle",         "label": "Detalle operacional" },
-              { "href": "/tarjas/contratista",     "label": "Por persona operacional" },
-              { "href": "/tarjas/general",         "label": "General operacional" },
-              { "href": "/tarjas/resumen-persona", "label": "Resumen por persona" },
-              { "href": "/tarjas/resumen-horas",          "label": "Horas extra por persona" },
-              { "href": "/tarjas/jornadas-trabajador", "label": "Jornadas por trabajador" },
-              { "href": "/tarjas/bono-mensual", "label": "Bonos mensuales" },
-              { "href": "/tarjas/hora-ponderada-9h", "label": "Hora ponderada estandarizada a 9 horas" },
-            ]
-          },
-          {
-            "label": "Tractoristas",
-            "children": [
-              { "href": "/tarjas/detalle-tractorista",         "label": "Detalle tractorista" },
-              { "href": "/tarjas/general-tractorista",         "label": "General tractorista" },
-              { "href": "/tarjas/resumen-persona-tractorista", "label": "Resumen tractorista" },
-            ]
-          },
-          {
-            "label": "App",
-            "children": [
-              { "href": "/tarjas/calendario", "label": "Calendario" },
-            ]
-          },
-        ]
-      },
-      {
-        "label": "Despacho",
-        "icon": "truck",
-        "children": [
-          { "href": "/despacho/resumen", "label": "Resumen" },
-          { "href": "/despacho/ordenes", "label": "Órdenes de venta" },
-        ]
-      },
-      {
-        "label": "Cosecha",
-        "icon": "harvest",
-        "children": [
-          { "href": "/cosecha/detalle", "label": "Detalle operacional" },
-          { "href": "/cosecha/trazabilidad", "label": "Trazabilidad" },
-        ]
-      },
-      {
-        "label": "Descargas",
-        "icon": "download",
-        "children": [
-          { "href": "/reportes", "label": "Reportes PDF" },
-        ]
-      },
-    ]
-  },
-  {
-    "label": "Odoo",
-    "icon": "odoo",
-    "children": [
-      {
-        "label": "Tarjas",
-        "icon": "clipboard",
-        "children": [
-          { "href": "/odoo/tarjas",              "label": "Orden de compra" },
-          { "href": "/odoo/tarjas-tractorista", "label": "Orden de compra tractorista" },
-          { "href": "/odoo/facturacion",        "label": "Orden de facturación" },
-          { "href": "/tarjas/notas",            "label": "Nota de crédito" },
-        ]
-      },
-      {
-        "label": "Despachos",
-        "icon": "truck",
-        "children": [
-          { "href": "/despacho/ordenes", "label": "Órdenes de venta" },
-          { "href": "/despacho/guia",    "label": "Guía de despacho" },
-        ]
-      },
-    ]
-  },
-  {
-    "label": "Sensores",
-    "icon": "pulse",
-    "children": [
-      { "href": "/sensors",        "label": "Inventario" },
-      { "href": "/sensors/status", "label": "Estado Diario" },
-    ]
-  },
-  {
-    "label": "Utilidades",
+    "label": "Configuración",
     "icon": "tools",
     "admin_only": true,
     "children": [
-      { "href": "/migrador",           "label": "Appsheet to PostgreSQL" },
-      { "href": "/chat/prompt-editor", "label": "Prompt del sistema" },
-      { "href": "/looker",             "label": "Looker Studio" },
-      { "href": "/utilidades/roles",   "label": "Roles de usuario" },
+      { "href": "/configuracion", "label": "Todas las opciones" },
+      { "href": "/utilidades/roles", "label": "Roles de usuario" },
       { "href": "/utilidades/contratistas", "label": "Contratistas" },
       { "href": "/utilidades/centros-costo", "label": "Centros de costo" },
       { "href": "/utilidades/tractores", "label": "Tractores" },
       { "href": "/utilidades/alertas", "label": "Alertas tarjas" },
+      { "href": "/migrador", "label": "Appsheet to PostgreSQL" },
+      { "href": "/chat/prompt-editor", "label": "Prompt del sistema" },
+      { "href": "/looker", "label": "Looker Studio" },
     ]
   },
+  { "href": "/chat", "label": "Chat IA", "icon": "pulse" },
 ] %}
+{% elif _is_despacho %}
+{% set nav_menu = [
+  { "href": "/", "label": "Inicio", "icon": "home" },
+  { "href": "/despacho", "label": "Despacho", "icon": "truck" },
+  { "href": "/chat", "label": "Chat IA", "icon": "pulse" },
+] %}
+{% elif _is_chat %}
+{% set nav_menu = [
+  { "href": "/", "label": "Inicio", "icon": "home" },
+  { "href": "/chat", "label": "Chat IA", "icon": "pulse" },
+] %}
+{% else %}
+{% set nav_menu = [
+  { "href": "/chat", "label": "Chat IA", "icon": "pulse" },
+] %}
+{% endif %}
 
 {#
   Helper macro: check if any descendant href matches current path.
@@ -161,7 +92,7 @@
 
       {% if item.href is defined %}
         {# ── Simple top-level link ── #}
-        <a href="{{ item.href }}" class="nav-link{% if request.url.path == item.href %} active{% endif %}">
+        <a href="{{ item.href }}" class="nav-link{% if request.url.path == item.href or (item.href == '/tarjas' and _is_tarjas) or (item.href == '/sensores' and _is_sensors) or (item.href == '/despacho' and _is_despacho) %} active{% endif %}">
           {% include "partials/nav_icon.html" %}
           {{ item.label }}
         </a>
@@ -170,6 +101,12 @@
         {# ── Top-level dropdown ── #}
         {# Detect active: walk children (groups or leaves) #}
         {% set ns = namespace(active=false) %}
+        {% if item.label == 'Tarjas' and _is_tarjas %}
+          {% set ns.active = true %}
+        {% endif %}
+        {% if item.label == 'Configuración' and _is_config %}
+          {% set ns.active = true %}
+        {% endif %}
         {% for child in item.children %}
           {% if child.href is defined and request.url.path == child.href %}
             {% set ns.active = true %}
@@ -286,7 +223,7 @@
 </nav>
 
 {% set _gf_path = request.url.path %}
-{% set show_global_filters = _gf_path.startswith('/tarjas') or _gf_path.startswith('/dashboard') or _gf_path.startswith('/reportes') or _gf_path.startswith('/odoo') or _gf_path.startswith('/despacho') or _gf_path.startswith('/cosecha') %}
+{% set show_global_filters = _gf_path.startswith('/tarjas/') or _gf_path.startswith('/dashboard') or _gf_path.startswith('/reportes') or _gf_path.startswith('/odoo') or (_gf_path.startswith('/despacho/') ) or _gf_path.startswith('/cosecha') %}
 {% if show_global_filters %}
 {% set _gf_attrs %}{% block gf_attrs %}{% endblock %}{% endset %}
 <div class="global-filter-bar" id="global-filter-bar" {{ _gf_attrs|trim }}>
@@ -348,7 +285,7 @@
     {% for item in nav_menu %}
       {% if not (item.admin_only is defined and item.admin_only and not can_utilities) %}
       {% if item.href is defined %}
-        <a href="{{ item.href }}" class="mobile-nav-link{% if request.url.path == item.href %} active{% endif %}">
+        <a href="{{ item.href }}" class="mobile-nav-link{% if request.url.path == item.href or (item.href == '/tarjas' and _is_tarjas) or (item.href == '/sensores' and _is_sensors) or (item.href == '/despacho' and _is_despacho) %} active{% endif %}">
           {{ item.label }}
         </a>
       {% else %}

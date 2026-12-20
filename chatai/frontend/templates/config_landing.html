@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Configuración — Donar{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/hub.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="hub-page hub-page--module">
+  <header class="hub-hero">
+    <p class="hub-kicker"><a href="/">Inicio</a> · Configuración</p>
+    <h1>Configuración</h1>
+    <p class="hub-lead">Todo lo que se puede editar en la intranet.</p>
+  </header>
+
+  <div class="hub-settings">
+    <a class="hub-settings-row" href="/utilidades/roles">
+      <span>
+        <strong>Roles de usuario</strong>
+        <em>Asigna o modifica el rol de cada cuenta.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/utilidades/contratistas">
+      <span>
+        <strong>Contratistas</strong>
+        <em>Fichas y datos de contratistas.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/utilidades/centros-costo">
+      <span>
+        <strong>Centros de costo</strong>
+        <em>Catálogo de centros de costo y distribución analítica.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/utilidades/tractores">
+      <span>
+        <strong>Tractores</strong>
+        <em>Fichas de maquinaria y conductores.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/utilidades/alertas">
+      <span>
+        <strong>Alertas tarjas</strong>
+        <em>Destinatarios y envío de alertas de registro.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/migrador">
+      <span>
+        <strong>Appsheet to PostgreSQL</strong>
+        <em>Carga de CSV de AppSheet a la base.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/chat/prompt-editor">
+      <span>
+        <strong>Prompt del sistema</strong>
+        <em>Texto de instrucciones del Chat IA.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+    <a class="hub-settings-row" href="/looker">
+      <span>
+        <strong>Looker Studio</strong>
+        <em>Enlaces a reportes de Looker Studio.</em>
+      </span>
+      <span class="hub-settings-go" aria-hidden="true">→</span>
+    </a>
+  </div>
+</div>
+{% endblock %}

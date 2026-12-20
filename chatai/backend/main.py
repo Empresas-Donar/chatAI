@@ -49,6 +49,7 @@ import controllers.tractores_controller as tractores
 import controllers.alertas_controller as alertas
 import controllers.reporte_contratistas_controller as reporte_contratistas
 import controllers.reports_controller as reports
+import controllers.hub_controller as hub
 
 logging.basicConfig(
     level=logging.INFO,
@@ -162,6 +163,7 @@ tractores.init(templates=templates)
 alertas.init(templates=templates)
 reporte_contratistas.init(templates=templates)
 reports.init(templates=templates)
+hub.init(templates=templates)
 
 _auth = [Depends(require_auth)]
 
@@ -183,11 +185,7 @@ app.include_router(tractores.router,       dependencies=_auth)
 app.include_router(alertas.router,         dependencies=_auth)
 app.include_router(reporte_contratistas.router, dependencies=_auth)
 app.include_router(reports.router,         dependencies=_auth)
-
-
-@app.get("/", dependencies=_auth)
-async def root_redirect():
-    return RedirectResponse(url="/chat", status_code=302)
+app.include_router(hub.router)
 
 
 @app.get("/health", dependencies=_auth)

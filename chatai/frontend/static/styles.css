@@ -310,7 +310,9 @@
   padding: 16px;
   box-shadow: 0 20px 48px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.2);
   min-width: 220px;
+  max-width: min(980px, calc(100vw - 48px));
   display: flex;
+  flex-wrap: wrap;
   gap: 0;
 }
 
@@ -724,9 +726,12 @@
 /* ── Responsive breakpoint ── */
 
 @media (max-width: 768px) {
+  .navbar         { padding: 0 14px; }
   .navbar-nav     { display: none; }
   .navbar-divider { display: none; }
   .nav-hamburger  { display: flex; }
+  .nav-user-name,
+  .nav-user-chevron { display: none; }
 }
 
 .lang-switcher {
