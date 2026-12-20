@@ -316,7 +316,7 @@
   gap: 0;
 }
 
-/* ── Simple dropdown (direct leaves only, e.g. Sensores, Odoo, Utilidades) ── */
+/* ── Simple dropdown (direct leaves only, e.g. Configuración) ── */
 .nav-dropdown-menu-inner--simple {
   flex-direction: column;
   gap: 2px;

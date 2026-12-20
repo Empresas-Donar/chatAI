@@ -185,7 +185,7 @@ app.include_router(tractores.router,       dependencies=_auth)
 app.include_router(alertas.router,         dependencies=_auth)
 app.include_router(reporte_contratistas.router, dependencies=_auth)
 app.include_router(reports.router,         dependencies=_auth)
-app.include_router(hub.router)
+app.include_router(hub.router,             dependencies=_auth)
 
 
 @app.get("/health", dependencies=_auth)
