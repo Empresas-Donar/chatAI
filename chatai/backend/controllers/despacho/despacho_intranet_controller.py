@@ -150,6 +150,25 @@ async def api_productos():
         conn.close()
 
 
+@router.patch("/api/despacho/v2/productos/{producto_id}")
+async def api_producto_update(
+    producto_id: str, payload: dict = Body(...), _user=Depends(require_utilidades)
+):
+    if "activo" not in payload:
+        raise HTTPException(status_code=422, detail="El estado activo es obligatorio")
+    activo = payload.get("activo")
+    if not isinstance(activo, bool):
+        raise HTTPException(status_code=422, detail="El estado activo debe ser verdadero o falso")
+    conn = _connect()
+    try:
+        return store.set_producto_activo(conn, producto_id, activo)
+    except Exception as exc:
+        conn.rollback()
+        _fail(exc)
+    finally:
+        conn.close()
+
+
 @router.post("/api/despacho/v2/productos/sync")
 async def api_productos_sync(_user=Depends(require_utilidades)):
     conn = _connect()

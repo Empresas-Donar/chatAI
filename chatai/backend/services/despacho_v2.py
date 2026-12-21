@@ -354,7 +354,7 @@ def list_productos(conn) -> list[dict]:
     with _cursor(conn) as cur:
         cur.execute(
             """
-            SELECT producto_id, nombre, odoo_data
+            SELECT producto_id, nombre, odoo_data, activo
             FROM appsheet.despacho_v2_productos
             ORDER BY nombre
             """
@@ -363,8 +363,50 @@ def list_productos(conn) -> list[dict]:
         for row in cur.fetchall():
             item = dict(row)
             item["odoo_id"] = _analytic_id(item.get("odoo_data"))
+            item["activo"] = bool(item.get("activo"))
             rows.append(json_ready(item))
         return rows
+
+
+def set_producto_activo(conn, producto_id: str, activo: bool) -> dict:
+    with _cursor(conn) as cur:
+        cur.execute(
+            """
+            UPDATE appsheet.despacho_v2_productos
+            SET activo = %s
+            WHERE producto_id = %s
+            RETURNING producto_id, nombre, odoo_data, activo
+            """,
+            (bool(activo), producto_id),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise KeyError("Producto no encontrado")
+        item = dict(row)
+        item["odoo_id"] = _analytic_id(item.get("odoo_data"))
+        item["activo"] = bool(item.get("activo"))
+    conn.commit()
+    return json_ready(item)
+
+
+def _require_active_products(cur, producto_ids: list[str]) -> None:
+    if not producto_ids:
+        return
+    cur.execute(
+        """
+        SELECT producto_id, activo
+        FROM appsheet.despacho_v2_productos
+        WHERE producto_id = ANY(%s)
+        """,
+        (producto_ids,),
+    )
+    found = {row["producto_id"]: bool(row["activo"]) for row in cur.fetchall()}
+    missing = [item for item in producto_ids if item not in found]
+    if missing:
+        raise ValueError("Hay un producto que no existe")
+    inactive = [item for item in producto_ids if not found[item]]
+    if inactive:
+        raise ValueError("No se puede usar un producto inactivo")
 
 
 def _analytic_id(odoo_data: Any) -> str | None:
@@ -466,8 +508,8 @@ def sync_productos_odoo(conn) -> dict:
                 continue
             cur.execute(
                 """
-                INSERT INTO appsheet.despacho_v2_productos (producto_id, nombre, odoo_data)
-                VALUES (%s, %s, %s)
+                INSERT INTO appsheet.despacho_v2_productos (producto_id, nombre, odoo_data, activo)
+                VALUES (%s, %s, %s, TRUE)
                 """,
                 (new_id(), label, Json({analytic: 100})),
             )
@@ -502,8 +544,18 @@ def list_precios(conn) -> dict:
             """
         )
         precios = [json_ready(dict(row)) for row in cur.fetchall()]
-        cur.execute("SELECT producto_id, nombre FROM appsheet.despacho_v2_productos ORDER BY nombre")
-        productos = [dict(row) for row in cur.fetchall()]
+        cur.execute(
+            """
+            SELECT producto_id, nombre, activo
+            FROM appsheet.despacho_v2_productos
+            ORDER BY nombre
+            """
+        )
+        productos = []
+        for row in cur.fetchall():
+            item = dict(row)
+            item["activo"] = bool(item.get("activo"))
+            productos.append(item)
         cur.execute("SELECT calidad_id, nombre FROM appsheet.despacho_v2_calidades ORDER BY nombre")
         calidades = [dict(row) for row in cur.fetchall()]
         cur.execute("SELECT forma_venta_id, nombre FROM appsheet.despacho_v2_formas_venta ORDER BY nombre")
@@ -559,6 +611,15 @@ def save_precio(conn, payload: dict, precio_id: str | None = None) -> dict:
             raise ValueError("El producto es obligatorio")
         with _cursor(conn) as cur:
             cur.execute(
+                "SELECT producto_id FROM appsheet.despacho_v2_precios WHERE precio_id = %s",
+                (precio_id,),
+            )
+            current = cur.fetchone()
+            if not current:
+                raise KeyError("Precio no encontrado")
+            if producto_id != current["producto_id"]:
+                _require_active_products(cur, [producto_id])
+            cur.execute(
                 """
                 UPDATE appsheet.despacho_v2_precios
                 SET producto_id = %s, calidad_id = %s, forma_venta_id = %s,
@@ -581,6 +642,7 @@ def save_precio(conn, payload: dict, precio_id: str | None = None) -> dict:
 
     saved = []
     with _cursor(conn) as cur:
+        _require_active_products(cur, producto_ids)
         for producto_id in producto_ids:
             for cliente_raw in cliente_ids:
                 cliente_id = cliente_raw or None
