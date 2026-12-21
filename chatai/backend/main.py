@@ -52,6 +52,7 @@ import controllers.config.centros_costo_controller as centros_costo
 import controllers.config.tractores_controller as tractores
 import controllers.config.alertas_controller as alertas
 import controllers.config.reporte_contratistas_controller as reporte_contratistas
+import controllers.config.labores_diario_controller as labores_diario
 import controllers.config.csv_migrator_controller as csv_migrator
 import controllers.config.looker_controller as looker
 import controllers.chat.chat_controller as chat
@@ -175,6 +176,7 @@ centros_costo.init(templates=templates)
 tractores.init(templates=templates)
 alertas.init(templates=templates)
 reporte_contratistas.init(templates=templates)
+labores_diario.init()
 csv_migrator.init(upload_dir=UPLOAD_DIR, templates=templates)
 looker.init(templates=templates)
 chat.init(templates=templates)
@@ -199,6 +201,7 @@ app.include_router(centros_costo.router, dependencies=_auth)
 app.include_router(tractores.router, dependencies=_auth)
 app.include_router(alertas.router, dependencies=_auth)
 app.include_router(reporte_contratistas.router, dependencies=_auth)
+app.include_router(labores_diario.router, dependencies=_auth)
 app.include_router(csv_migrator.router, dependencies=_auth)
 app.include_router(looker.router, dependencies=_auth)
 app.include_router(chat.router, dependencies=_auth)

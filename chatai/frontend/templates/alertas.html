@@ -85,6 +85,66 @@
       <tbody id="al-hist"></tbody>
     </table>
   </div>
+
+  <section class="ld-section" id="ld-section" hidden>
+    <form class="al-switch" onsubmit="return false">
+      <h2>Labores de ayer por contratista</h2>
+      <label class="al-toggle">
+        <input id="ld-activo" type="checkbox" />
+        <span class="al-toggle-track" aria-hidden="true"></span>
+        <span id="ld-activo-text">Apagada</span>
+      </label>
+    </form>
+    <p class="al-panel-lead">Cada día, a la hora guardada, cada grupo de tarjas recibe un mensaje y un PDF por contratista con las tarjas aprobadas de ayer. Si un contratista registró tarjas ayer y ninguna está aprobada, recibe el aviso «Sin aprobación de ayer». Solo se envía si ayer estaba marcado como día de trabajo del campo.</p>
+
+    <form class="table-card al-mensaje" onsubmit="return false">
+      <div class="table-header">
+        <span>Hora y mensaje</span>
+        <span class="al-tokens">{fecha} es ayer en DD/MM/YYYY · {campo} es el nombre del campo</span>
+      </div>
+      <div class="al-mensaje-body">
+        <label class="ld-hora">Hora de envío <input id="ld-hora" type="time" step="1800" /></label>
+        <label class="al-sr" for="ld-template">Mensaje</label>
+        <textarea id="ld-template" class="al-template" rows="2" maxlength="500"></textarea>
+      </div>
+    </form>
+
+    <div class="al-actions">
+      <button type="button" class="btn btn-primary" id="ld-save" disabled>Guardar</button>
+      <label>Día <input id="ld-fecha" type="text" placeholder="DD/MM/YYYY" size="10" /></label>
+      <button type="button" class="btn btn-secondary" id="ld-ver">Ver</button>
+      <p id="ld-status" class="al-status">Cargando…</p>
+    </div>
+
+    <div class="table-card" id="ld-card">
+      <div class="table-header">
+        <span>Envío del día</span>
+        <span class="count" id="ld-dia"></span>
+      </div>
+      <table class="tbl">
+        <thead>
+          <tr><th>Campo</th><th>Contratista</th><th>Qué recibe</th><th>Estado</th></tr>
+        </thead>
+        <tbody id="ld-body"></tbody>
+      </table>
+    </div>
+
+    <div class="al-actions">
+      <label>Celular de prueba <input id="ld-phone" type="tel" placeholder="56912345678" size="13" /></label>
+      <button type="button" class="btn btn-secondary" id="ld-prueba" disabled>Enviar prueba</button>
+      <button type="button" class="btn btn-secondary" id="ld-enviar" disabled>Enviar a los grupos</button>
+    </div>
+
+    <div class="table-card" id="ld-hist-card" hidden>
+      <div class="table-header"><span>Últimos envíos</span></div>
+      <table class="tbl">
+        <thead>
+          <tr><th>Revisado</th><th>Campo</th><th>Día</th><th>Contratista</th><th>Motivo</th><th>Mensaje</th></tr>
+        </thead>
+        <tbody id="ld-hist"></tbody>
+      </table>
+    </div>
+  </section>
 </div>
 <style>
 .al-panel-lead { margin: 0 0 16px; color: var(--text-muted); }
@@ -213,9 +273,13 @@
   line-height: 1.45;
 }
 .al-preview strong { font-weight: 700; }
+.ld-section { margin-top: 32px; }
+.ld-hora { display: block; margin-bottom: 10px; font-size: 14px; }
+#ld-card, #ld-hist-card { overflow-x: auto; margin-bottom: 16px; }
 @media (max-width: 720px) {
   .al-actions { flex-wrap: wrap; }
 }
 </style>
 <script src="/static/alertas.js?v={{ static_v }}"></script>
+<script src="/static/labores_diario.js?v={{ static_v }}"></script>
 {% endblock %}
