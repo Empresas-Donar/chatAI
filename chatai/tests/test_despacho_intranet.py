@@ -80,7 +80,8 @@ def test_catalog_apis_return_live_rows(client):
 def test_create_prices_for_several_products_and_clients(client):
     _login(client)
     catalog = client.get("/api/despacho/v2/precios").json()
-    productos = [row["producto_id"] for row in catalog["productos"][:2]]
+    productos = [row["producto_id"] for row in catalog["productos"] if row.get("activo") is not False][:2]
+    assert len(productos) == 2
     clientes = [row["cliente_id"] for row in catalog["clientes"][:2]]
     created = client.post(
         "/api/despacho/v2/precios",
@@ -152,6 +153,11 @@ def test_catalog_writes_require_utilities(client):
         json={"activo": False},
     )
     assert toggled.status_code == 403
+    batched = outsider.patch(
+        "/api/despacho/v2/productos",
+        json={"producto_ids": ["missing"], "activo": False},
+    )
+    assert batched.status_code == 403
 
 
 def _restore_product(client: TestClient, producto_id: str) -> None:
@@ -211,6 +217,37 @@ def test_toggle_product_active_keeps_intranet_row(client):
         _restore_product(client, producto_id)
         restored = client.get("/api/despacho/v2/productos").json()["productos"]
         assert next(row for row in restored if row["producto_id"] == producto_id)["activo"] is True
+
+
+def test_batch_toggle_products_updates_every_marked_row(client):
+    _login(client)
+    rows = client.get("/api/despacho/v2/productos").json()["productos"]
+    picked = [row["producto_id"] for row in rows[:2]]
+    try:
+        deactivated = client.patch(
+            "/api/despacho/v2/productos",
+            json={"producto_ids": picked, "activo": False},
+        )
+        assert deactivated.status_code == 200
+        assert deactivated.json()["updated"] == 2
+        listed = client.get("/api/despacho/v2/productos").json()["productos"]
+        assert all(
+            next(row for row in listed if row["producto_id"] == producto_id)["activo"] is False
+            for producto_id in picked
+        )
+        activated = client.patch(
+            "/api/despacho/v2/productos",
+            json={"producto_ids": picked, "activo": True},
+        )
+        assert activated.status_code == 200
+        restored = client.get("/api/despacho/v2/productos").json()["productos"]
+        assert all(
+            next(row for row in restored if row["producto_id"] == producto_id)["activo"] is True
+            for producto_id in picked
+        )
+    finally:
+        for producto_id in picked:
+            _restore_product(client, producto_id)
 
 
 def test_toggle_product_rejects_bad_payload(client):

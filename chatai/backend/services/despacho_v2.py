@@ -368,6 +368,31 @@ def list_productos(conn) -> list[dict]:
         return rows
 
 
+def set_productos_activo(conn, producto_ids: list[str], activo: bool) -> dict:
+    ids = []
+    for item in producto_ids:
+        text = str(item or "").strip()
+        if text and text not in ids:
+            ids.append(text)
+    if not ids:
+        raise ValueError("Marca al menos un producto")
+    with _cursor(conn) as cur:
+        cur.execute(
+            """
+            UPDATE appsheet.despacho_v2_productos
+            SET activo = %s
+            WHERE producto_id = ANY(%s)
+            RETURNING producto_id
+            """,
+            (bool(activo), ids),
+        )
+        updated = [row["producto_id"] for row in cur.fetchall()]
+        if len(updated) != len(ids):
+            raise KeyError("Hay un producto que no existe")
+    conn.commit()
+    return {"updated": len(updated), "activo": bool(activo), "producto_ids": updated}
+
+
 def set_producto_activo(conn, producto_id: str, activo: bool) -> dict:
     with _cursor(conn) as cur:
         cur.execute(

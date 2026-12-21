@@ -25,7 +25,7 @@ El Chat IA sigue en `/chat` y aparece como enlace secundario.
 - Las páginas de reporte (`/tarjas/detalle`, `/tarjas/dashboard`, `/tarjas/odoo`, `/tarjas/cosecha`, `/tarjas/pdf`) conservan filtros globales, overlay y Costo Empresa.
 - `/despacho` muestra el landing del módulo, con menú izquierdo y sin filtros globales de tarjas.
 - `/despacho/registros` muestra la línea de tiempo y el detalle de cada despacho. Desde el detalle se genera el archivo CSV para importar el pedido en Odoo.
-- `/despacho/productos` lista el catálogo completo, incluidos los inactivos, y permite sincronizar con Odoo. Cada fila tiene estado Activo/Inactivo y la acción Desactivar o Activar.
+- `/despacho/productos` lista el catálogo completo, incluidos los inactivos, y permite sincronizar con Odoo. Cada fila tiene un check, estado Activo/Inactivo y la acción Desactivar o Activar. Se pueden marcar varios y activarlos o desactivarlos juntos.
 - Un producto inactivo sigue en la intranet para poder reactivarlo. No se borra. La app AppSheet de despachos lee `appsheet.despacho_v2_productos` y debe filtrar `activo = true`.
 - La sincronización con Odoo no reactiva un producto que el usuario desactivó. Los productos nuevos que inserta la sync nacen activos.
 - El detalle histórico de `/despacho/registros` sigue mostrando el nombre del producto aunque después se desactive.
@@ -61,3 +61,4 @@ WHERE activo = true
 
 - `GET /api/despacho/v2/productos` — lista todos los productos, con `activo`.
 - `PATCH /api/despacho/v2/productos/{producto_id}` — cuerpo `{ "activo": true|false }`. Requiere sesión y el mismo permiso de utilidades que el resto de escrituras del catálogo.
+- `PATCH /api/despacho/v2/productos` — cuerpo `{ "producto_ids": ["..."], "activo": true|false }`. Activa o desactiva todos los marcados en una sola operación.
