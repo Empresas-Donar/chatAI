@@ -247,10 +247,9 @@ def test_document_fingerprint_changes_when_the_numbers_change():
     sql = SQL.read_text(encoding="utf-8")
     assert "intranet.reporte_huella" in sql
     assert "reporte_huella_semana_uk" in sql
-    assert "remember_documents" in JOB_CLI.read_text(encoding="utf-8")
     import inspect
 
-    from controllers.reporte_contratistas_controller import _dispatch
+    from controllers.config.reporte_contratistas_controller import _dispatch
 
     dispatch = inspect.getsource(_dispatch)
     assert "if not trial and outcome.get(\"sent_contractors\")" in dispatch
@@ -337,8 +336,8 @@ def test_saved_message_template_is_not_rewritten():
 
 def test_scheduled_send_keeps_capachos_without_tarjas():
     job = JOB_CLI.read_text(encoding="utf-8")
-    assert "apply_cosecha(" in job
-    assert "cosecha_contractors(" in job
+    assert "weekly contractor alert retired" in job
+    assert "return 0" in job
     only_capachos = ContractorFile(
         farm_id="3",
         farm_name="ZUÑIGA",
@@ -378,7 +377,7 @@ def test_alert_id_is_outside_the_registration_job():
 def test_weekly_pdf_is_the_contractor_download_without_tractoristas():
     import inspect
 
-    import controllers.reports_controller as reports
+    import controllers.tarjas.reports_controller as reports
     import services.contractor_report_pdf as pdf
 
     where, _params = pdf.detalle_where(date(2026, 12, 2), date(2026, 12, 8))
@@ -443,30 +442,14 @@ def test_page_lives_inside_alertas_tarjas():
         assert banned not in script
     assert 'extends "base.html"' in html
     assert "data-skip-auto-report" in html
-    assert 'id="rpt-settings"' in html
-    assert 'id="rpt-active"' in html
-    assert 'id="al-panel-semanal"' in html
-    assert 'id="rpt-send-day"' in html
-    assert 'id="rpt-days-before"' in html
-    assert 'id="rpt-week"' in html
-    assert "Cada miércoles" in html
-    assert "No incluye el día de envío" in html
-    assert "Reporte semanal por contratista" in html
-    assert "<th>Tarjas</th>" in html
-    assert "<th>Capachos</th>" in html
-    assert 'id="rpt-only-data" checked' in html
-    assert "Mostrar los que tienen datos" in html
-    assert "onlyDataEl.checked" in script
-    assert 'id="rpt-confirm"' in html
+    assert "Alerta tarjas registro" in html
+    assert 'id="al-panel-semanal"' not in html
+    assert "Reporte semanal" not in html
+    assert "reporte_contratistas.js" not in html
+    assert "/utilidades/reporte-contratistas" not in nav
     assert "window.confirm" not in script
     assert "Confirma el envío a los grupos" in script
     assert "Confirma el envío de prueba" in script
-    assert "<th>Filas</th>" not in html
-    assert 'id="rpt-from"' not in html
-    assert "reporte_contratistas.js" in html
-    assert "/utilidades/reporte-contratistas" not in nav
-    assert 'id="rpt-confirm-phone"' in html
-    assert "Tu WhatsApp" in html
     assert "donar.trialPhone" in script
     assert "document_status" in script
     assert "Actualizado" in script
@@ -474,10 +457,7 @@ def test_page_lives_inside_alertas_tarjas():
     assert "actualizados" in script
     assert "56912345678" in script
     assert "No se va a enviar" in script
-    assert "Enviar seleccionados" not in html
-    assert 'id="rpt-send"' in html
     assert "Desde " in script
-    assert "{campo} es el nombre del campo" in html
     assert "split('{campo}')" in script
 
 
@@ -563,9 +543,9 @@ def test_personal_phone_posts_digits_and_a_group_does_not(monkeypatch):
 def test_trial_route_uses_the_phone_and_the_farm_route_does_not():
     import inspect
 
-    from controllers.reporte_contratistas_controller import send_reporte_contratistas
-    from controllers.reporte_contratistas_controller import trial_reporte_contratistas
-    from controllers.reporte_contratistas_controller import _dispatch
+    from controllers.config.reporte_contratistas_controller import send_reporte_contratistas
+    from controllers.config.reporte_contratistas_controller import trial_reporte_contratistas
+    from controllers.config.reporte_contratistas_controller import _dispatch
 
     assert "phone=body.phone" in inspect.getsource(trial_reporte_contratistas)
     assert "phone" not in inspect.getsource(send_reporte_contratistas)
@@ -593,7 +573,7 @@ def test_missing_token_does_not_post(monkeypatch):
 
 
 def test_routes_are_registered():
-    from controllers.reporte_contratistas_controller import router
+    from controllers.config.reporte_contratistas_controller import router
 
     paths = {route.path for route in router.routes}
     assert "/utilidades/reporte-contratistas" in paths

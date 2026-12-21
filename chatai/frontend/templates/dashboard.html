@@ -11,7 +11,7 @@
 
 {% block head_extra %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-<link rel="stylesheet" href="/static/dashboard.css?v={{ static_v }}&r=2" />
+<link rel="stylesheet" href="/static/dashboard.css?v={{ static_v }}&r=4" />
 {% endblock %}
 
 {% block body %}
@@ -21,6 +21,7 @@
     <h1>Dashboard</h1>
     <p>Resumen operacional — Empresas Donar</p>
   </div>
+  <p class="dash-refresh-error" id="dash-refresh-error" hidden>No se pudieron actualizar los datos. Se muestran los últimos valores guardados.</p>
 
   <!-- ── KPI Cards ─────────────────────────────────────────────────── -->
   <div class="kpi-grid" id="kpi-grid">
@@ -77,48 +78,62 @@
       </div>
     </div>
     <div class="dash-card-body">
-      <div class="week-kpis">
-        <div class="week-kpi">
-          <div class="kpi-label">Costo empresa acumulado (registrado)</div>
-          <div class="kpi-value" id="week-acumulado"><span class="spinner-inline"></span></div>
-          <div class="kpi-sub" id="week-acumulado-sub"></div>
+      <section class="week-section">
+        <div class="week-kpis">
+          <div class="week-kpi">
+            <div class="kpi-label">Acumulado registrado</div>
+            <div class="kpi-value" id="week-acumulado"><span class="spinner-inline"></span></div>
+            <div class="kpi-sub" id="week-acumulado-sub"></div>
+          </div>
+          <div class="week-kpi">
+            <div class="kpi-label">Misma ventana anterior</div>
+            <div class="kpi-value" id="week-ventana"></div>
+            <div class="kpi-sub" id="week-ventana-sub"></div>
+          </div>
+          <div class="week-kpi">
+            <div class="kpi-label">Semana cerrada anterior</div>
+            <div class="kpi-value" id="week-anterior"></div>
+            <div class="kpi-sub" id="week-anterior-sub"></div>
+          </div>
+          <div class="week-kpi">
+            <div class="kpi-label">Proyección al martes</div>
+            <div class="kpi-value" id="week-proyeccion"></div>
+            <div class="kpi-sub" id="week-proyeccion-sub"></div>
+          </div>
         </div>
-        <div class="week-kpi">
-          <div class="kpi-label">Semana anterior, misma ventana</div>
-          <div class="kpi-value" id="week-ventana"></div>
-          <div class="kpi-sub" id="week-ventana-sub"></div>
+      </section>
+      <section class="week-section">
+        <div class="week-section-head">
+          <h4>Calendario de contratistas</h4>
+          <label class="cal-toggle">
+            <input type="checkbox" id="cal-alerts-on" checked />
+            Alertas de asistencia
+          </label>
         </div>
-        <div class="week-kpi">
-          <div class="kpi-label">Semana cerrada anterior (7 días)</div>
-          <div class="kpi-value" id="week-anterior"></div>
-          <div class="kpi-sub" id="week-anterior-sub"></div>
-        </div>
-        <div class="week-kpi">
-          <div class="kpi-label">Proyección al martes</div>
-          <div class="kpi-value" id="week-proyeccion"></div>
-          <div class="kpi-sub" id="week-proyeccion-sub"></div>
-        </div>
-      </div>
-      <div class="week-cal-bar">
         <div class="cal-legend" id="cal-legend"></div>
-        <label class="cal-toggle">
-          <input type="checkbox" id="cal-alerts-on" checked />
-          Alertas: trabajó en los 3 días anteriores y no tiene tarjas
-        </label>
-      </div>
-      <div class="week-days" id="week-days"></div>
-      <ul class="cal-alerts" id="cal-alerts"></ul>
-      <p class="week-note">Cada punto es un contratista con tarjas registradas ese día, aprobadas o no. Clic en un día abre el detalle operacional de esa fecha.</p>
-      <table class="dash-table week-campos">
-        <thead><tr><th>Campo / contratista</th><th class="num">Costo empresa</th><th class="num">vs semana anterior</th></tr></thead>
-        <tbody id="week-campos">
-          <tr><td colspan="3" class="loading-cell"><span class="spinner-inline"></span></td></tr>
-        </tbody>
-      </table>
-      <p class="week-note">Suma todas las tarjas registradas, aprobadas o no. El detalle operacional muestra solo las aprobadas, así que cuadra después de la aprobación del miércoles.</p>
-      <div class="week-footer">
-        <a href="/tarjas/detalle" class="dash-card-link" id="week-detalle-link">Ver detalle operacional →</a>
-      </div>
+        <div class="week-days" id="week-days"></div>
+        <p class="week-note">Cada punto es un contratista con tarjas registradas ese día, aprobadas o no. Clic en un día abre el detalle operacional de esa fecha.</p>
+      </section>
+      <section class="week-section week-section--alerts" id="week-alerts-section">
+        <div class="week-section-head">
+          <h4>Alertas de asistencia</h4>
+          <span class="week-section-hint">En un día de trabajo del campo según Alertas, trabajó en los 3 días anteriores y no tiene tarjas ese día</span>
+        </div>
+        <ul class="cal-alerts" id="cal-alerts"></ul>
+      </section>
+      <section class="week-section">
+        <div class="week-section-head">
+          <h4>Costo por campo</h4>
+          <a href="/tarjas/detalle" class="dash-card-link" id="week-detalle-link">Ver detalle operacional →</a>
+        </div>
+        <table class="dash-table week-campos">
+          <thead><tr><th>Campo / contratista</th><th class="num">Costo empresa</th><th class="num">vs semana anterior</th></tr></thead>
+          <tbody id="week-campos">
+            <tr><td colspan="3" class="loading-cell"><span class="spinner-inline"></span></td></tr>
+          </tbody>
+        </table>
+        <p class="week-note">Suma todas las tarjas registradas, aprobadas o no. El detalle operacional muestra solo las aprobadas, así que cuadra después de la aprobación del miércoles.</p>
+      </section>
     </div>
   </div>
 
@@ -126,7 +141,7 @@
   <div class="dash-card dash-card--full" id="cosecha-strip" hidden>
     <div class="dash-card-header">
       <h3>Cosecha de la semana</h3>
-      <a href="/cosecha/detalle" class="dash-card-link" id="cosecha-link">Ver detalle de cosecha →</a>
+      <a href="/tarjas/cosecha/detalle" class="dash-card-link" id="cosecha-link">Ver detalle de cosecha →</a>
     </div>
     <div class="dash-card-body">
       <table class="dash-table">
@@ -200,23 +215,9 @@
 
   </div>
 
-  <!-- ── Sensor alerts ─────────────────────────────────────────────── -->
-  <div class="dash-card dash-card--full">
-    <div class="dash-card-header">
-      <h3>Alertas de sensores</h3>
-      <a href="/sensors" class="dash-card-link">Ver inventario →</a>
-    </div>
-    <div class="dash-card-body">
-      <div id="sensor-alerts">
-        <span class="spinner-inline"></span>
-      </div>
-      <div id="sensor-sources" class="sensor-sources"></div>
-    </div>
-  </div>
-
 </div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/dashboard.js?v={{ static_v }}&r=3"></script>
+<script src="/static/dashboard.js?v={{ static_v }}&r=11"></script>
 {% endblock %}

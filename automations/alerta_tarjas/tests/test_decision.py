@@ -342,7 +342,7 @@ def test_package_does_not_import_the_app_or_passwords():
 
 def test_web_trial_uses_the_saved_template_and_refuses_farms():
     repo = Path(__file__).resolve().parents[3]
-    web = (repo / "chatai/backend/controllers/alertas_controller.py").read_text(encoding="utf-8")
+    web = (repo / "chatai/backend/controllers/config/alertas_controller.py").read_text(encoding="utf-8")
     assert "def _render(" in web
     assert '"{mensaje}"' in web or '"mensaje"' in web
     assert TRIAL_GROUP_ID in web

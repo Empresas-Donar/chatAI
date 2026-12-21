@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Crear liquidación — Donar{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/liquidaciones.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <p class="liq-kicker"><a href="/tarjas/liquidaciones">Liquidaciones</a></p>
+      <h1>Crear liquidación</h1>
+      <p>Elige Tarjas o Tractoristas y las fechas. Después aparecen los contratistas que tuvieron tarjas, agrupados por campo. Al crear queda en borrador.</p>
+    </div>
+  </div>
+
+  <form class="liq-form" id="liq-create-form" onsubmit="return false">
+    <label>
+      Tipo
+      <select id="liq-kind">
+        <option value="tarjas" selected>Tarjas</option>
+        <option value="tractorista">Tractoristas</option>
+      </select>
+    </label>
+    <label>
+      Desde
+      <input lang="es-CL" type="date" id="liq-from" />
+    </label>
+    <label>
+      Hasta
+      <input lang="es-CL" type="date" id="liq-to" />
+    </label>
+    <button type="button" class="btn btn-secondary" id="liq-preview">Ver contratistas</button>
+  </form>
+
+  <p class="err-text" id="liq-error" hidden></p>
+  <p class="liq-status" id="liq-status"></p>
+  <p class="liq-period" id="liq-period" hidden></p>
+
+  <div id="liq-preview-card" hidden>
+    <p class="liq-period" id="liq-preview-count"></p>
+    <div id="liq-preview-body"></div>
+  </div>
+
+  <div class="liq-actions" id="liq-create-actions" hidden>
+    <button type="button" class="btn btn-primary" id="liq-create">Crear liquidación</button>
+    <a class="btn btn-secondary" id="liq-open-existing" hidden href="/tarjas/liquidaciones">Ver la liquidación de esas fechas</a>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/global-filters.js?v={{ static_v }}&r=6"></script>
+<script src="/static/liquidaciones.js?v={{ static_v }}"></script>
+<script>Liquidaciones.createPage();</script>
+{% endblock %}

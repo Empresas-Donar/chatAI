@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 TARJAS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "tarjas_controller.py"
 )
 SQL_VIEW = (
     Path(__file__).parent.parent.parent / "sql" / "tarjas" / "08_views_odoo_tractorista.sql"

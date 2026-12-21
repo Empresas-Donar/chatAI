@@ -279,7 +279,7 @@ async function _fetchScope(empresa) {
 }
 
 function _usesDateCascade() {
-  return !location.pathname.startsWith('/cosecha');
+  return !location.pathname.startsWith('/tarjas/cosecha') && !location.pathname.startsWith('/cosecha');
 }
 
 async function _loadScopedOptions(reloadEmpresas) {

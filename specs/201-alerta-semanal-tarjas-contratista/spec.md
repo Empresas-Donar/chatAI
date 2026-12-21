@@ -4,6 +4,10 @@ date: 2026-12-09
 
 Closes #201
 
+## Estado
+
+La vista de Alertas ya no muestra este reporte. El envío semanal a los campos vive en Liquidaciones. El job `alerta-reporte-contratistas` queda retirado y no envía. El PDF, el mensaje y el historial siguen usándose desde la liquidación.
+
 ## What
 
 Los miércoles, a la hora guardada (por defecto 11:30, hora de Chile), cada grupo de WhatsApp de un campo recibe un mensaje y un PDF por contratista que tuvo tarjas de contratista o cosecha en la semana miércoles–martes ya cerrada. Las tarjas de tractorista no entran.

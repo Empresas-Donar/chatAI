@@ -30,8 +30,8 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.purchase_orders_controller as poc
-import controllers.tarjas_controller as tc
+import controllers.tarjas.purchase_orders_controller as poc
+import controllers.tarjas.tarjas_controller as tc
 import tarjas_empresa as te
 
 # Real reported case (issue #156).

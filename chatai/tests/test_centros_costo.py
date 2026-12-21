@@ -12,7 +12,7 @@ from psycopg2 import errors
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=False)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from controllers.centros_costo_controller import (  # noqa: E402
+from controllers.config.centros_costo_controller import (  # noqa: E402
     clean_code,
     clean_distribucion,
     clean_name,

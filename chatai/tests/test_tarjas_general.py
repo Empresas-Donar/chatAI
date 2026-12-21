@@ -27,6 +27,7 @@ def _get_controller_source() -> str:
         Path(__file__).parent.parent
         / "backend"
         / "controllers"
+        / "tarjas"
         / "tarjas_controller.py"
     )
     return path.read_text(encoding="utf-8")

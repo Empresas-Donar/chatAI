@@ -20,7 +20,7 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.tarjas_controller as tc
+import controllers.tarjas.tarjas_controller as tc
 
 CONTRATISTA = "HERBI ML SPA"
 EMPRESA = "TALAGANTE"
@@ -148,7 +148,7 @@ class TestBulkPdfSharesSamePivot:
     def test_134_bulk_section_matches_standalone_builder(self):
         """Same guarantee as issue #116 for the other 9 reports: the bulk
         /reportes section and the standalone builder must be identical."""
-        import controllers.reports_controller as rc
+        import controllers.tarjas.reports_controller as rc
         import psycopg2
 
         conn = psycopg2.connect(

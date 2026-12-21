@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=False)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from controllers.tarjas_controller import (  # noqa: E402
+from controllers.tarjas.tarjas_controller import (  # noqa: E402
     _hora_ponderada_9h,
     _load_hora_ponderada_rows,
 )

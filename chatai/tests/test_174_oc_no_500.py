@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-import controllers.purchase_orders_controller as poc  # noqa: E402
+import controllers.tarjas.purchase_orders_controller as poc  # noqa: E402
 
 BACKEND = Path(__file__).resolve().parent.parent / "backend"
 AGRO = "AGROSERVICIOS C Y G SPA"
@@ -30,7 +30,7 @@ EMPRESA = "ZUÑIGA"
 
 
 def _fn_source(name: str) -> str:
-    src = (BACKEND / "controllers" / "purchase_orders_controller.py").read_text(
+    src = (BACKEND / "controllers" / "tarjas" / "purchase_orders_controller.py").read_text(
         encoding="utf-8"
     )
     tree = ast.parse(src)
@@ -43,7 +43,7 @@ def _fn_source(name: str) -> str:
 def test_oc_lines_import_nombre_cc_as_package():
     """Regression: the helper import must resolve under Cloud Run's path."""
     src = _fn_source("_label_nombre_cc")
-    assert "from controllers.tarjas_controller import _nombre_cc_label" in src
+    assert "from controllers.tarjas.tarjas_controller import _nombre_cc_label" in src
     lines = _fn_source("_purchase_order_lines")
     assert "from tarjas_controller import" not in lines
     assert "from tarjas_controller import" not in src
@@ -67,7 +67,10 @@ def test_oc_agroservice_week_without_cuadrilla_does_not_500():
             fecha_termino="2026-09-29",
         )
     )
-    assert result == {"rows": [], "header": None}
+    assert result["rows"] == []
+    assert result["header"] is None
+    assert result["company_id"] in (2, 3)
+    assert result["legal_name"]
 
 
 def test_oc_bonhomia_week_still_generates():

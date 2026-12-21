@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import datetime
 
-from services.cosecha_rendimiento import rut_key
+from services.cosecha_rendimiento import fold, rut_key
 from tarjas_empresa import fold_costo_empresa
 
 WEDNESDAY = 2  # date.weekday(): Monday 0 … Wednesday 2
@@ -169,20 +169,45 @@ def cosecha_by_predio(detalle: dict) -> list[dict]:
 ALERT_LOOKBACK_DAYS = 3
 
 
-def calendar(week: dict, rows) -> dict:
+def _farm_workday(alert_config: dict | None, campo: str | None, day: datetime.date) -> bool:
+    """True when the registration alert is on for this farm and weekday.
+
+    `alert_config` is None only in unit tests that still check the old
+    three-day rule. Production always passes the saved Alertas config.
+    """
+    if alert_config is None:
+        return True
+    if not alert_config.get("activo"):
+        return False
+    farm = (alert_config.get("campos") or {}).get(fold(campo))
+    if not farm or not farm.get("activo"):
+        return False
+    days = farm.get("dias") or []
+    index = day.weekday()
+    return bool(days[index]) if index < len(days) else False
+
+
+def calendar(week: dict, rows, alert_config: dict | None = None) -> dict:
     """Who has tarjas on each elapsed day, and who stopped.
 
-    rows: (fecha, contratista) with any estado, from ALERT_LOOKBACK_DAYS
-    before the week start up to the last elapsed day. Registration is what
-    matters here, not approval.
+    rows: (fecha, contratista[, campo]) with any estado, from
+    ALERT_LOOKBACK_DAYS before the week start up to the last elapsed day.
+    Registration is what matters here, not approval.
 
     A contratista gets an alert on day D when they have tarjas in any of the
-    three days before D but none on D.
+    three days before D but none on D, and D is a work day of a farm they
+    worked on in that lookback, according to the Alertas configuration.
     """
     by_day: dict[datetime.date, set] = {}
-    for fecha, contratista in rows:
-        if contratista:
-            by_day.setdefault(fecha, set()).add(contratista)
+    farms_by_day: dict[datetime.date, dict[str, set]] = {}
+    for row in rows:
+        fecha, contratista = row[0], row[1]
+        campo = row[2] if len(row) > 2 else None
+        if not contratista:
+            continue
+        by_day.setdefault(fecha, set()).add(contratista)
+        if campo:
+            farms_by_day.setdefault(fecha, {}).setdefault(contratista, set()).add(campo)
     seen_in_week = set()
     days = []
     for i in range(DAYS):
@@ -194,7 +219,18 @@ def calendar(week: dict, rows) -> dict:
             recent = set()
             for back in range(1, ALERT_LOOKBACK_DAYS + 1):
                 recent |= by_day.get(day - datetime.timedelta(days=back), set())
-            alerts = sorted(recent - set(present))
+            missing = sorted(recent - set(present))
+            if alert_config is None:
+                alerts = missing
+            else:
+                for name in missing:
+                    farms = set()
+                    for back in range(1, ALERT_LOOKBACK_DAYS + 1):
+                        farms |= farms_by_day.get(
+                            day - datetime.timedelta(days=back), {}
+                        ).get(name, set())
+                    if any(_farm_workday(alert_config, farm, day) for farm in farms):
+                        alerts.append(name)
         seen_in_week |= set(present)
         days.append({
             "fecha": day.isoformat(),

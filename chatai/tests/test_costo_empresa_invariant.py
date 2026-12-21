@@ -22,9 +22,9 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.dashboard_controller as dash  # noqa: E402
-import controllers.purchase_orders_controller as poc  # noqa: E402
-import controllers.tarjas_controller as tc  # noqa: E402
+import controllers.tarjas.dashboard_controller as dash  # noqa: E402
+import controllers.tarjas.purchase_orders_controller as poc  # noqa: E402
+import controllers.tarjas.tarjas_controller as tc  # noqa: E402
 import tarjas_empresa as te  # noqa: E402
 
 CONTRATISTA = "SERVICIOS AGRICOLAS PLP SPA"
@@ -114,9 +114,9 @@ class TestCompanyPaySurfacesShareCostoEmpresa:
         assert fact["header"]["total_trato"] == pytest.approx(2_926_100, abs=1.0)
 
     def test_company_pay_helpers_do_not_use_appsheet_billable(self):
-        poc_path = BACKEND / "controllers" / "purchase_orders_controller.py"
-        tarjas_path = BACKEND / "controllers" / "tarjas_controller.py"
-        dash_path = BACKEND / "controllers" / "dashboard_controller.py"
+        poc_path = BACKEND / "controllers" / "tarjas" / "purchase_orders_controller.py"
+        tarjas_path = BACKEND / "controllers" / "tarjas" / "tarjas_controller.py"
+        dash_path = BACKEND / "controllers" / "tarjas" / "dashboard_controller.py"
 
         oc_src = _fn_source(poc_path, "_purchase_order_lines")
         assert "FROM appsheet.tarjas_pagos" in oc_src
@@ -141,7 +141,7 @@ class TestCompanyPaySurfacesShareCostoEmpresa:
         assert "total_labor" not in dash_src
 
         bulk = (
-            BACKEND / "controllers" / "reports_controller.py"
+            BACKEND / "controllers" / "tarjas" / "reports_controller.py"
         ).read_text(encoding="utf-8")
         assert "_build_detalle_html" in bulk
 
@@ -173,8 +173,8 @@ class TestCompanyPaySurfacesShareCostoEmpresa:
     def test_no_magic_factors_in_company_pay_controllers(self):
         frontend = BACKEND.parent / "frontend" / "static"
         for rel in (
-            "controllers/purchase_orders_controller.py",
-            "controllers/dashboard_controller.py",
+            "controllers/tarjas/purchase_orders_controller.py",
+            "controllers/tarjas/dashboard_controller.py",
         ):
             src = (BACKEND / rel).read_text(encoding="utf-8")
             assert "1.45" not in src

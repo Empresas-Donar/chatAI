@@ -25,8 +25,8 @@ from fastapi import HTTPException
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.reports_controller as rc
-import controllers.tarjas_controller as tc
+import controllers.tarjas.reports_controller as rc
+import controllers.tarjas.tarjas_controller as tc
 
 CONTRATISTA_HIGH = "SERVICIOS AGRICOLAS RD SPA"
 FECHA_INICIO = "2026-07-01"

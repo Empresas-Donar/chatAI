@@ -22,8 +22,8 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.purchase_orders_controller as poc  # noqa: E402
-import controllers.tarjas_controller as tc  # noqa: E402
+import controllers.tarjas.purchase_orders_controller as poc  # noqa: E402
+import controllers.tarjas.tarjas_controller as tc  # noqa: E402
 import tarjas_empresa as te  # noqa: E402
 
 CONTRATISTA = "SERVICIOS AGRICOLAS PLP SPA"

@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+
+{% block title %}Precios — Despacho{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/despacho_intranet.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container dv-page" data-page="precios">
+  <div class="page-header dv-header">
+    <div>
+      <h1>Precios</h1>
+      <p>Lista por producto, calidad y forma de venta. Un cliente vacío es el precio general. El precio rige desde la fecha indicada.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="dv-new">Nuevo precio</button>
+  </div>
+
+  <div class="dv-toolbar">
+    <label class="dv-search">
+      Buscar
+      <input id="dv-search" type="search" placeholder="Producto, calidad, cliente o forma" autocomplete="off" />
+    </label>
+  </div>
+
+  <p class="err-text" id="dv-error" hidden></p>
+  <p class="dv-status" id="dv-status">Cargando…</p>
+
+  <div class="table-card" id="dv-card" hidden>
+    <div class="table-header">
+      <span>Lista de precios</span>
+      <span class="count" id="dv-count"></span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th>Calidad</th>
+          <th>Forma</th>
+          <th>Cliente</th>
+          <th>Desde</th>
+          <th class="num">Precio</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="dv-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="dv-side" class="dv-side" hidden>
+  <div class="dv-side-backdrop" id="dv-side-backdrop"></div>
+  <aside class="dv-side-panel" role="dialog" aria-modal="true" aria-labelledby="dv-side-title">
+    <div class="dv-side-head">
+      <div>
+        <p class="dv-side-kicker">Precios</p>
+        <h2 id="dv-side-title">Nuevo precio</h2>
+        <p id="dv-side-lead">El monto queda visible en esta lista y lo usa el despacho.</p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="dv-side-close">Cerrar</button>
+    </div>
+    <form id="dv-form" class="dv-side-form">
+      <div id="dv-producto-single" hidden>
+        <label>
+          Producto
+          <select id="dv-producto"></select>
+        </label>
+      </div>
+      <div id="dv-producto-multi" class="dv-pick">
+        <div class="dv-pick-head">
+          <span>Productos</span>
+          <span class="dv-pick-count" id="dv-producto-count">0 marcados</span>
+        </div>
+        <input id="dv-producto-filter" type="search" placeholder="Filtrar productos" autocomplete="off" />
+        <div class="dv-pick-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="dv-producto-all">Marcar visibles</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="dv-producto-none">Ninguno</button>
+        </div>
+        <div class="dv-pick-list" id="dv-producto-list"></div>
+      </div>
+      <div class="dv-side-grid">
+        <label>
+          Calidad
+          <select id="dv-calidad" required></select>
+        </label>
+        <label>
+          Forma de venta
+          <select id="dv-forma" required></select>
+        </label>
+      </div>
+      <div id="dv-cliente-single" hidden>
+        <label>
+          Cliente
+          <select id="dv-cliente"><option value="">Precio general</option></select>
+        </label>
+      </div>
+      <div id="dv-cliente-multi" class="dv-pick">
+        <div class="dv-pick-head">
+          <span>Clientes</span>
+          <span class="dv-pick-count" id="dv-cliente-count">0 marcados</span>
+        </div>
+        <div class="dv-pick-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="dv-cliente-all">Marcar todos</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="dv-cliente-none">Ninguno</button>
+        </div>
+        <div class="dv-pick-list" id="dv-cliente-list"></div>
+      </div>
+      <div class="dv-side-grid">
+        <label>
+          Precio
+          <input id="dv-precio" type="number" min="0" step="1" required />
+        </label>
+        <label>
+          Desde
+          <input lang="es-CL" type="date" id="dv-fecha" required />
+        </label>
+      </div>
+      <p class="err-text" id="dv-form-error" hidden></p>
+      <div class="dv-side-actions">
+        <button type="button" class="btn btn-danger" id="dv-delete" hidden>Borrar</button>
+        <span class="dv-side-spacer"></span>
+        <button type="button" class="btn btn-secondary" id="dv-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="dv-save">Guardar</button>
+      </div>
+    </form>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/despacho_intranet.js?v={{ static_v }}"></script>
+{% endblock %}

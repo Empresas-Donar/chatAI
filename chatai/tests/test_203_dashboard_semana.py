@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-import controllers.dashboard_controller as dash  # noqa: E402
+import controllers.tarjas.dashboard_controller as dash  # noqa: E402
 from services import dashboard_semana as ds  # noqa: E402
 
 D = datetime.date
@@ -161,6 +161,45 @@ def test_calendar_flags_elapsed_days_without_tarjas():
     ]
 
 
+def _isla_config(*, active=True, farm_active=True, sunday=False):
+    days = [True, True, True, True, True, True, sunday]
+    return {
+        "activo": active,
+        "campos": {"ISLA DE MAIPO": {"activo": farm_active, "dias": days}},
+    }
+
+
+def test_calendar_skips_a_day_off_in_alert_config():
+    # Mon 21 Dec 2026: the running week is Wed 16 .. Tue 22, six elapsed days.
+    week = ds.close_week(D(2026, 12, 21), D(2026, 12, 21))
+    rows = [
+        (D(2026, 12, 17), "HERBI ML SPA", "ISLA DE MAIPO"),
+        (D(2026, 12, 18), "OTRO", "ISLA DE MAIPO"),
+        (D(2026, 12, 19), "OTRO", "ISLA DE MAIPO"),
+        (D(2026, 12, 21), "OTRO", "ISLA DE MAIPO"),
+    ]
+    cal = ds.calendar(week, rows, _isla_config())
+    by_date = {d["fecha"]: d["alertas"] for d in cal["dias"]}
+    assert by_date["2026-12-18"] == ["HERBI ML SPA"]  # Friday is a work day
+    assert by_date["2026-12-19"] == ["HERBI ML SPA"]  # Saturday is a work day
+    assert by_date["2026-12-20"] == []  # Sunday is off for Isla
+    assert by_date["2026-12-21"] == []  # Thursday is outside the 3-day lookback
+
+
+def test_calendar_skips_when_the_alert_or_the_farm_is_off():
+    week = ds.close_week(D(2026, 12, 18), D(2026, 12, 18))
+    rows = [
+        (D(2026, 12, 17), "HERBI ML SPA", "ISLA DE MAIPO"),
+        (D(2026, 12, 18), "OTRO", "ISLA DE MAIPO"),
+    ]
+    off = ds.calendar(week, rows, _isla_config(active=False))
+    farm_off = ds.calendar(week, rows, _isla_config(farm_active=False))
+    assert off["dias"][2]["alertas"] == []
+    assert farm_off["dias"][2]["alertas"] == []
+    on = ds.calendar(week, rows, _isla_config())
+    assert on["dias"][2]["alertas"] == ["HERBI ML SPA"]
+
+
 def test_week_pdf_has_the_panel_numbers():
     from services import dashboard_semana_pdf
 
@@ -237,8 +276,15 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     ]
     campos = [("ZUÑIGA", "PLP", "Trato", 100000), ("ZUÑIGA", "PLP", "Al Día", 100000)]
     prev_campos = [("ZUÑIGA", "PLP", "Trato", 100000)]
-    cal_rows = [(D(2026, 12, 8), "GOMEZ"), (D(2026, 12, 9), "PLP")]
-    cur = _Cursor([daily, campos, prev_campos, cal_rows])
+    cal_rows = [
+        (D(2026, 12, 8), "GOMEZ", "ZUÑIGA"),
+        (D(2026, 12, 9), "PLP", "ZUÑIGA"),
+    ]
+    alert_on = [(True,)]
+    farm_days = [("ZUÑIGA", True, True, True, True, True, True, True, False)]
+    cur = _Cursor([daily, campos, prev_campos, cal_rows, alert_on, farm_days])
+    dash.dashboard_cache.clear()
+    monkeypatch.setattr(dash, "_source_stamp", lambda: "stamp")
     monkeypatch.setattr(dash, "get_connection", lambda: _Conn(cur))
     monkeypatch.setattr(dash, "query_detalle", lambda *a, **k: {"rows": []})
     monkeypatch.setattr(dash.datetime, "datetime", _FixedNow)
@@ -260,14 +306,17 @@ def test_endpoint_compares_same_window_and_excludes_tractorista(monkeypatch):
     assert out["calendario"]["dias"][0]["alertas"] == ["GOMEZ"]
     assert "estado" not in cur.calls[3][0]
     assert cur.calls[3][1][:2] == [D(2026, 12, 6), D(2026, 12, 11)]
-    for sql, params in cur.calls:
+    pagos_calls = [(sql, params) for sql, params in cur.calls if "tarjas_pagos" in sql]
+    for sql, params in pagos_calls:
         assert "LOWER(TRIM(tipo_pago)) = 'tractorista'" in sql
         assert "nombre_campo = %s" in sql
         assert "contratista = %s" not in sql
         assert "total_pagar" not in sql and "total_contratista" not in sql
         assert params[-1] == "ZUÑIGA"
-    for sql, _ in cur.calls:
+    for sql, _ in pagos_calls:
         assert "estado" not in sql  # every registered row, approved or not
+    assert any("intranet.alerta" in sql for sql, _ in cur.calls)
+    assert any("intranet.campos" in sql for sql, _ in cur.calls)
     assert cur.calls[2][1][:2] == [D(2026, 12, 2), D(2026, 12, 4)]
     assert all("tarjas_reporte_odoo" not in sql for sql, _ in cur.calls)
 
@@ -278,7 +327,7 @@ def test_root_and_google_login_open_hub():
     main = (ROOT / "backend" / "main.py").read_text(encoding="utf-8")
     assert "hub.router" in main
     assert 'RedirectResponse(url="/dashboard", status_code=302)' not in main
-    google = (ROOT / "backend" / "controllers" / "google_auth_controller.py").read_text(
+    google = (ROOT / "backend" / "controllers" / "auth" / "google_auth_controller.py").read_text(
         encoding="utf-8"
     )
     assert 'RedirectResponse(url="/chat"' not in google
@@ -290,7 +339,7 @@ def test_chat_stays_reachable_from_hub_nav():
     hub = (ROOT / "frontend" / "templates" / "hub.html").read_text(encoding="utf-8")
     base = (ROOT / "frontend" / "templates" / "base.html").read_text(encoding="utf-8")
     assert 'href="/chat"' in hub
-    assert '{ "href": "/chat", "label": "Chat IA", "icon": "pulse" }' in base
+    assert 'value="/chat"' in base
     assert '"/chat/prompt-editor"' in base
     assert '"label": "Utilidades"' not in base
 
@@ -323,3 +372,169 @@ process.stdout.write(JSON.stringify(out));
     assert out["wed"] == {"from": "2026-12-16", "to": "2026-12-22"}
     # The closed-week default is untouched.
     assert "getDay() !== 2" in gf
+    assert "donar.dashboard.payload" in js
+    assert "DASH_CACHE_TTL_MS" not in js
+    assert "America/Santiago" in js
+    assert "metricsGen" in js
+    assert "dash-refresh-error" in (
+        ROOT / "frontend" / "templates" / "dashboard.html"
+    ).read_text(encoding="utf-8")
+
+
+def _week_cursor():
+    daily = [
+        (D(2026, 12, 2), "Trato", 100000),
+        (D(2026, 12, 9), "Trato", 100000),
+        (D(2026, 12, 11), "Al Día", 100000),
+    ]
+    campos = [("ZUÑIGA", "PLP", "Trato", 100000)]
+    prev_campos = [("ZUÑIGA", "PLP", "Trato", 100000)]
+    cal_rows = [(D(2026, 12, 9), "PLP", "ZUÑIGA")]
+    alert_on = [(True,)]
+    farm_days = [("ZUÑIGA", True, True, True, True, True, True, True, False)]
+    return _Cursor([daily, campos, prev_campos, cal_rows, alert_on, farm_days])
+
+
+def test_week_payload_cache_skips_a_second_query(monkeypatch):
+    from services import dashboard_cache
+
+    dashboard_cache.clear()
+    opens = {"n": 0}
+    stamp = {"value": "stamp-1"}
+
+    def connect():
+        opens["n"] += 1
+        return _Conn(_week_cursor())
+
+    monkeypatch.setattr(dash, "get_connection", connect)
+    monkeypatch.setattr(dash, "_source_stamp", lambda: stamp["value"])
+    monkeypatch.setattr(dash, "query_detalle", lambda *a, **k: {"rows": []})
+    monkeypatch.setattr(dash.datetime, "datetime", _FixedNow)
+
+    first = dash._week_payload(None, "ZUÑIGA", None)
+    second = dash._week_payload(None, "ZUÑIGA", None)
+    other = dash._week_payload(None, "ISLA DE MAIPO", None)
+    assert first == second
+    assert first["acumulado"] == 295000.0
+    assert other["acumulado"] == 295000.0
+    assert opens["n"] == 2
+
+    stamp["value"] = "stamp-2"
+    rebuilt = dash._week_payload(None, "ZUÑIGA", None)
+    assert rebuilt["acumulado"] == 295000.0
+    assert opens["n"] == 3
+    dashboard_cache.clear()
+
+
+class _FingerprintCursor:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+        self.params = params
+
+    def fetchall(self):
+        return self.rows
+
+
+def test_fingerprint_changes_when_write_counts_change():
+    from services import dashboard_cache
+
+    first = dashboard_cache.read_fingerprint(
+        _FingerprintCursor([("appsheet", "tarjas_pagos", 4, 1, 0)])
+    )
+    second = dashboard_cache.read_fingerprint(
+        _FingerprintCursor([("appsheet", "tarjas_pagos", 5, 1, 0)])
+    )
+    assert first != second
+    assert "appsheet.tarjas_pagos:4:1:0" in first
+
+
+class _MetricsCursor:
+    def __init__(self):
+        self.calls = 0
+        self.description = []
+
+    def execute(self, sql, params=None):
+        self.calls += 1
+        if "sensor_inventory" in sql:
+            self.description = [("total",), ("online",), ("offline",), ("campos",)]
+        elif "COUNT(DISTINCT contratista)" in sql:
+            self.description = [
+                ("contratistas_activos",),
+                ("campos_activos",),
+                ("labores_distintas",),
+                ("jornadas_periodo",),
+            ]
+        else:
+            self.description = [("tipo_pago",), ("total",)]
+
+    def fetchone(self):
+        if self.description and self.description[0][0] == "total":
+            return (2, 1, 1, 1)
+        return (1, 1, 1, 2)
+
+    def fetchall(self):
+        if self.calls == 4:
+            return [(D(2026, 12, 9), "Trato", 100000)]
+        if self.calls == 6:
+            return [("AMARRA", "Trato", 100000, 2)]
+        if self.calls == 5:
+            return [("PLP", "Trato", 100000)]
+        return [("Trato", 100000)]
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_dashboard_metrics_cache_skips_a_second_query(monkeypatch):
+    from services import dashboard_cache
+
+    dashboard_cache.clear()
+    opens = {"n": 0}
+    stamp = {"value": "stamp-1"}
+
+    def connect():
+        opens["n"] += 1
+        return _Conn(_MetricsCursor())
+
+    monkeypatch.setattr(dash, "get_connection", connect)
+    monkeypatch.setattr(dash, "_source_stamp", lambda: stamp["value"])
+    monkeypatch.setattr(dash.datetime, "datetime", _FixedNow)
+
+    first = asyncio.run(
+        dash.get_dashboard_data(
+            fecha_inicio="2026-12-09",
+            fecha_termino="2026-12-15",
+            empresa="ZUÑIGA",
+            contratista=None,
+        )
+    )
+    second = asyncio.run(
+        dash.get_dashboard_data(
+            fecha_inicio="2026-12-09",
+            fecha_termino="2026-12-15",
+            empresa="ZUÑIGA",
+            contratista=None,
+        )
+    )
+    assert first == second
+    assert first["tarjas_period"]["total_periodo"] == 145000.0
+    assert opens["n"] == 1
+
+    stamp["value"] = "stamp-2"
+    rebuilt = asyncio.run(
+        dash.get_dashboard_data(
+            fecha_inicio="2026-12-09",
+            fecha_termino="2026-12-15",
+            empresa="ZUÑIGA",
+            contratista=None,
+        )
+    )
+    assert rebuilt["tarjas_period"]["total_periodo"] == 145000.0
+    assert opens["n"] == 2
+    dashboard_cache.clear()

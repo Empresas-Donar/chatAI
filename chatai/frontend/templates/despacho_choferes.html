@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Choferes — Despacho{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/despacho_intranet.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container dv-page" data-page="choferes">
+  <div class="page-header dv-header">
+    <div>
+      <h1>Choferes</h1>
+      <p>Alta, edición y historial de despachos de cada chofer.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="dv-new">Nuevo chofer</button>
+  </div>
+
+  <div class="dv-toolbar">
+    <label class="dv-search">
+      Buscar
+      <input id="dv-search" type="search" placeholder="Nombre o RUT" autocomplete="off" />
+    </label>
+  </div>
+
+  <p class="err-text" id="dv-error" hidden></p>
+  <p class="dv-status" id="dv-status">Cargando…</p>
+
+  <div class="table-card" id="dv-card" hidden>
+    <div class="table-header">
+      <span>Choferes</span>
+      <span class="count" id="dv-count"></span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Chofer</th>
+          <th>RUT</th>
+          <th class="num">Despachos</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="dv-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<div id="dv-side" class="dv-side" hidden>
+  <div class="dv-side-backdrop" id="dv-side-backdrop"></div>
+  <aside class="dv-side-panel" role="dialog" aria-modal="true" aria-labelledby="dv-side-title">
+    <div class="dv-side-head">
+      <div>
+        <p class="dv-side-kicker">Choferes</p>
+        <h2 id="dv-side-title">Nuevo chofer</h2>
+        <p id="dv-side-lead">El RUT se guarda sin puntos, con guion y dígito verificador.</p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="dv-side-close">Cerrar</button>
+    </div>
+    <form id="dv-form" class="dv-side-form">
+      <label>
+        Nombre
+        <input id="dv-nombre" maxlength="200" required />
+      </label>
+      <label>
+        RUT
+        <input id="dv-rut" maxlength="20" placeholder="13339456-7" />
+      </label>
+      <div class="dv-history" id="dv-history" hidden>
+        <h3>Historial de despachos</h3>
+        <div id="dv-history-body"></div>
+      </div>
+      <p class="err-text" id="dv-form-error" hidden></p>
+      <div class="dv-side-actions">
+        <button type="button" class="btn btn-danger" id="dv-delete" hidden>Borrar</button>
+        <span class="dv-side-spacer"></span>
+        <button type="button" class="btn btn-secondary" id="dv-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="dv-save">Guardar</button>
+      </div>
+    </form>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/despacho_intranet.js?v={{ static_v }}"></script>
+{% endblock %}

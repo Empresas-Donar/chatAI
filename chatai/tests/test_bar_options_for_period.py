@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=False)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from controllers.tarjas_controller import bar_options_for_period  # noqa: E402
+from controllers.tarjas.tarjas_controller import bar_options_for_period  # noqa: E402
 from db import get_connection  # noqa: E402
 
 WEEK = ("2026-10-14", "2026-10-20")

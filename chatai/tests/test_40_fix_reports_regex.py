@@ -76,7 +76,7 @@ def test_40_fix_reports_regex_regression_no_broken_pattern_in_source():
     """Static guard: reports_controller.py must not reintroduce the TEXT-era
     regex cast against horas_trabajadas/horas_extras now that both are NUMERIC."""
     path = os.path.join(
-        os.path.dirname(__file__), "..", "backend", "controllers", "reports_controller.py"
+        os.path.dirname(__file__), "..", "backend", "controllers", "tarjas", "reports_controller.py"
     )
     with open(path, encoding="utf-8") as f:
         source = f.read()
@@ -94,10 +94,11 @@ def test_40_cross_table_isolation_tarjas_pagos_only():
     """Isolation check: the fix must only touch appsheet.tarjas_pagos aggregation
     queries in reports_controller.py, not other tables' queries in the same file."""
     path = os.path.join(
-        os.path.dirname(__file__), "..", "backend", "controllers", "reports_controller.py"
+        os.path.dirname(__file__), "..", "backend", "controllers", "tarjas", "reports_controller.py"
     )
     with open(path, encoding="utf-8") as f:
         source = f.read()
-    assert "FROM appsheet.tarjas_pagos" in source, (
-        "Expected reports_controller.py to still query appsheet.tarjas_pagos"
+    assert "import controllers.tarjas.tarjas_controller as tc" in source, (
+        "Expected reports_controller.py to keep using the shared tarjas builders"
     )
+    assert "horas_trabajadas ~" not in source

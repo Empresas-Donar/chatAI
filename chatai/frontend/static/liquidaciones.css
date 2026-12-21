@@ -1,0 +1,848 @@
+.liq-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.liq-kicker {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+
+.liq-kicker a { color: var(--earth); }
+
+.liq-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: flex-end;
+  margin-bottom: 18px;
+}
+
+.liq-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.liq-form select,
+.liq-form input {
+  min-width: 160px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.liq-status,
+.liq-period {
+  margin: 0 0 14px;
+  color: var(--text-muted);
+}
+
+.liq-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0;
+}
+
+.liq-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 16px 0 20px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.liq-more {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.liq-toolbar .liq-more { margin-left: auto; }
+
+.liq-toolbar .liq-more-menu {
+  left: auto;
+  right: 0;
+}
+
+.liq-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.liq-more-btn:hover,
+.liq-more-btn[aria-expanded="true"] {
+  border-color: var(--earth, #8a5a32);
+  color: var(--ink);
+}
+
+.liq-more-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+  min-width: 196px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 10px 24px rgba(28, 25, 23, .12);
+}
+
+.liq-timeline-item .liq-more-menu {
+  left: auto;
+  right: 0;
+}
+
+.liq-more-menu[hidden] { display: none; }
+
+.liq-more-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #9f2d2d;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.liq-more-item:hover { background: #f8ecec; }
+
+.liq-actions[hidden],
+.liq-period[hidden],
+#liq-history[hidden],
+#liq-preview-card[hidden],
+#liq-detail-card[hidden],
+#liq-create[hidden],
+#liq-open-existing[hidden] {
+  display: none;
+}
+
+.liq-month {
+  margin: 0 0 28px;
+}
+
+.liq-month h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.liq-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 18px;
+  border-left: 2px solid var(--border);
+}
+
+.liq-timeline-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 0 0 0 16px;
+}
+
+.liq-timeline-item::before {
+  content: "";
+  position: absolute;
+  left: -25px;
+  top: 18px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--earth, #8a5a32);
+  box-shadow: 0 0 0 3px var(--surface, #fff);
+}
+
+.liq-timeline-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: inherit;
+  text-decoration: none;
+}
+
+.liq-timeline-link:hover { border-color: var(--earth, #8a5a32); }
+
+.liq-timeline-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.liq-timeline-main strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.liq-timeline-main span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.liq-farm {
+  margin: 0 0 18px;
+}
+
+.liq-farm-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.liq-farm-head h3 { margin-right: auto; }
+
+.liq-farm h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.liq-farm-head span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.liq-list {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.liq-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.liq-pick-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.liq-pick-label input,
+.liq-pick {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.liq-pick-spacer {
+  width: 18px;
+  flex: 0 0 18px;
+}
+
+#liq-pick-count {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.liq-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+}
+
+.liq-list-head,
+.liq-row.liq-row--work {
+  display: grid;
+  grid-template-columns: 28px minmax(150px, 1.5fr) 188px 220px 250px 92px;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 14px;
+}
+
+.liq-list-head {
+  background: #f7f3ec;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+}
+
+.liq-list-head span:last-child,
+.liq-row.liq-row--work .liq-row-order {
+  justify-self: stretch;
+  text-align: right;
+}
+
+.liq-row:first-child { border-top: 0; }
+.liq-list-head + .liq-row { border-top: 0; }
+
+.liq-row-status { justify-self: start; }
+
+.liq-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.liq-row-main strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.liq-row-main a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.liq-row-main a:hover { text-decoration: underline; }
+
+.liq-row-main span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.liq-row-send,
+.liq-row-approve,
+.liq-row-order {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.liq-row-send .btn,
+.liq-row-order .btn,
+.liq-approve-label {
+  white-space: nowrap;
+}
+
+.liq-row-order { justify-content: flex-end; }
+
+.liq-row .btn:disabled {
+  opacity: 0.55;
+}
+
+.liq-approve-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.liq-approve-label input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.liq-pill {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.liq-pill--borrador { background: #eeeae3; color: #5c5346; }
+.liq-pill--pendiente { background: #f3efe6; color: #6b5424; }
+.liq-pill--enviado { background: #e7f0ea; color: #1f6b3a; }
+.liq-pill--aprobado_campo { background: #f4ead8; color: #8a5a12; }
+.liq-pill--en_proceso { background: #f3efe6; color: #6b5424; }
+.liq-pill--aprobado { background: #e4eef8; color: #1d4f86; }
+.liq-pill--update { background: #fff4e8; color: #9a3412; }
+
+.liq-update-banner {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: #fff4e8;
+  color: #9a3412;
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.liq-update-banner[hidden] { display: none; }
+
+.liq-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(28, 25, 23, .45);
+}
+
+.liq-modal[hidden],
+#liq-delete[hidden] { display: none; }
+
+.liq-modal-card {
+  position: relative;
+  width: min(640px, 100%);
+  max-height: min(88vh, 820px);
+  overflow: auto;
+  background: #fff;
+  border-radius: 12px;
+  padding: 20px 20px 16px;
+  box-shadow: 0 16px 40px rgba(28, 25, 23, .2);
+}
+
+.liq-modal-card h2 { margin: 0 0 8px; font-size: 18px; }
+.liq-modal-warn { color: #8a3b12; }
+.liq-modal-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  background: #fff;
+}
+
+.liq-preview {
+  margin: 12px 0;
+  padding: 12px;
+  background: #ece5dd;
+  border-radius: 10px;
+}
+
+.liq-preview-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.liq-preview-picks[hidden] { display: none; }
+
+.liq-preview-pick {
+  border: 1px solid transparent;
+  background: #fff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.liq-preview-pick.is-active {
+  border-color: var(--earth);
+  color: var(--earth);
+}
+
+.liq-preview-kicker {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: #5c5346;
+}
+
+.liq-preview-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.liq-preview-edit textarea {
+  font: inherit;
+  font-weight: 500;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  resize: vertical;
+}
+
+.liq-preview-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #5c5346;
+}
+
+.liq-preview-hint a { color: var(--earth); }
+
+.liq-preview-bubble {
+  max-width: 92%;
+  margin: 0 0 8px auto;
+  padding: 8px 10px;
+  background: #dcf8c6;
+  border-radius: 10px 10px 2px 10px;
+  white-space: pre-wrap;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.liq-preview-pdf {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 92%;
+  margin: 0 0 10px auto;
+  padding: 10px 12px;
+  background: #fff;
+  border-radius: 10px 10px 2px 10px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.liq-preview-pdf span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.liq-preview-frame {
+  width: 100%;
+  height: 200px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.liq-modal-phone {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.liq-modal-phone[hidden],
+.liq-modal-warn[hidden],
+#liq-confirm-trial[hidden],
+#liq-confirm-ok[hidden] { display: none; }
+
+.liq-modal-phone input {
+  font: inherit;
+  font-weight: 500;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.liq-modal-phone-hint {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.liq-modal-phone-error,
+.liq-modal-send-error {
+  font-weight: 600;
+  color: #8a3b12;
+}
+
+.liq-modal-send-error {
+  width: 100%;
+  margin: 0 0 4px;
+  text-align: right;
+}
+
+.liq-modal-card.is-sending { overflow: hidden; }
+
+.liq-send-state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  background: #fff;
+  border-radius: 12px;
+  text-align: center;
+}
+
+.liq-send-state[hidden] { display: none; }
+
+.liq-send-state p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.liq-send-state.is-done .spinner { display: none; }
+
+.liq-side[hidden],
+#liq-odoo[hidden] { display: none; }
+
+.liq-side {
+  position: fixed;
+  inset: 0;
+  z-index: 380;
+}
+
+.liq-side-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(28, 25, 23, .35);
+}
+
+.liq-side-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(1180px, 80vw);
+  height: 100%;
+  background: #fff;
+  box-shadow: -12px 0 32px rgba(28, 25, 23, .16);
+}
+
+.liq-side-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 18px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.liq-side-head h2 { margin: 0 0 4px; font-size: 18px; }
+.liq-side-head p { margin: 0; color: var(--text-muted); font-size: 13px; }
+
+.liq-side-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px;
+}
+
+.liq-side-actions .btn.is-active {
+  border-color: var(--earth);
+  color: var(--earth);
+}
+
+.liq-side-actions .btn[hidden] { display: none; }
+
+.liq-orders-bill[hidden] { display: none; }
+
+.liq-orders-bill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 16px;
+  padding: 0 18px 12px;
+}
+
+.liq-orders-bill label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: min(320px, 100%);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.liq-orders-bill select {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text);
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+}
+
+.liq-orders-bill p {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.liq-side-preview {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 0 18px 18px;
+}
+
+.liq-side-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.liq-side-frame {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 360px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.liq-odoo-card { width: min(760px, 100%); }
+
+.liq-odoo-ok {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #e7f0ea;
+  color: #1f6b3a;
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.liq-odoo-warn {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #fff4e8;
+  color: #9a3412;
+  border-radius: 8px;
+  font-weight: 700;
+}
+
+.liq-odoo-ok[hidden],
+.liq-odoo-warn[hidden],
+#liq-odoo-error[hidden],
+#liq-odoo-table-wrap[hidden] { display: none; }
+
+.liq-odoo-table-wrap {
+  max-height: 280px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.liq-odoo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.liq-odoo-table th,
+.liq-odoo-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.liq-odoo-table tr.is-incomplete { background: #fef2f2; }
+
+@media (max-width: 1280px) {
+  .liq-list-head { display: none; }
+  .liq-row.liq-row--work {
+    grid-template-columns: 28px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "pick main status orders"
+      "pick send send send"
+      "pick approve approve approve";
+    align-items: start;
+    row-gap: 8px;
+  }
+  .liq-row.liq-row--work .liq-pick-label,
+  .liq-row.liq-row--work .liq-pick-spacer { grid-area: pick; align-self: start; margin-top: 3px; }
+  .liq-row.liq-row--work .liq-row-main { grid-area: main; }
+  .liq-row.liq-row--work .liq-row-status { grid-area: status; align-self: center; }
+  .liq-row.liq-row--work .liq-row-send { grid-area: send; }
+  .liq-row.liq-row--work .liq-row-approve { grid-area: approve; }
+  .liq-row.liq-row--work .liq-row-order {
+    grid-area: orders;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 720px) {
+  .liq-header { flex-direction: column; }
+  .liq-timeline-item,
+  .liq-timeline-link,
+  .liq-farm-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .liq-toolbar { align-items: stretch; }
+  .liq-row.liq-row--work {
+    grid-template-columns: 28px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "pick main status"
+      "pick send send"
+      "pick approve approve"
+      "pick orders orders";
+  }
+  .liq-row.liq-row--work .liq-row-order { justify-self: start; }
+  .liq-row-send,
+  .liq-row-approve {
+    flex-wrap: wrap;
+  }
+  .liq-bulk { align-items: stretch; width: 100%; }
+  .liq-bulk .btn { width: 100%; }
+  .liq-side-panel { width: 100%; }
+}

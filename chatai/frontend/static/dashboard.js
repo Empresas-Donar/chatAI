@@ -103,27 +103,103 @@ function getDateParams() {
   return params.toString();
 }
 
+// ── Last payload ─────────────────────────────────────────────────────
+// A revisit paints the last payload, then asks the server. The server
+// keeps its cache until tarjas, cosecha or sensors change.
+const DASH_CACHE_KEY = 'donar.dashboard.payload';
+
+function dashCacheDay() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+function dashCacheSlot(slot, qs) {
+  return slot + '|' + dashCacheDay() + '|' + qs;
+}
+
+function dashCacheRead(slot, qs) {
+  try {
+    const store = JSON.parse(sessionStorage.getItem(DASH_CACHE_KEY) || '{}');
+    const hit = store[dashCacheSlot(slot, qs)];
+    return hit ? hit.data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function dashCacheWrite(slot, qs, data) {
+  try {
+    const store = JSON.parse(sessionStorage.getItem(DASH_CACHE_KEY) || '{}');
+    store[dashCacheSlot(slot, qs)] = { data };
+    sessionStorage.setItem(DASH_CACHE_KEY, JSON.stringify(store));
+  } catch (_) { /* private mode or quota */ }
+}
+
+function showDashRefreshError() {
+  const el = document.getElementById('dash-refresh-error');
+  if (el) el.hidden = false;
+}
+
+function hideDashRefreshError() {
+  const el = document.getElementById('dash-refresh-error');
+  if (el) el.hidden = true;
+}
+
+function renderMetrics(data) {
+  updateRangeLabels();
+  renderKPIs(data);
+  renderDailyChart(data.tarjas_daily);
+  renderTipoChart(data.tarjas_period);
+  renderTopContratistas(data.top_contratistas);
+  renderTopLabores(data.top_labores);
+}
+
+function renderWeekPayload(data) {
+  lastWeekData = data;
+  renderWeekNav(data);
+  renderCalendar(data);
+  renderWeek(data);
+  renderCosecha(data);
+}
+
+async function fetchMetrics(params) {
+  const url = '/api/dashboard' + (params ? '?' + params : '');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  dashCacheWrite('metrics', params, data);
+  return data;
+}
+
+let metricsGen = 0;
+
 // ── Load dashboard data ──────────────────────────────────────────────
 async function loadDashboard() {
+  const gen = ++metricsGen;
+  const metricQs = getDateParams();
+  const weekQs = weekParams().toString();
+  const cachedMetrics = dashCacheRead('metrics', metricQs);
+  const cachedWeek = dashCacheRead('week', weekQs);
+  if (cachedMetrics) renderMetrics(cachedMetrics);
   const week = loadWeek().catch(e => console.error('Dashboard week error:', e));
-  try {
-    const params = getDateParams();
-    const url = '/api/dashboard' + (params ? '?' + params : '');
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-
-    updateRangeLabels();
-    renderKPIs(data);
-    renderDailyChart(data.tarjas_daily);
-    renderTipoChart(data.tarjas_period);
-    renderTopContratistas(data.top_contratistas);
-    renderTopLabores(data.top_labores);
-    renderAlerts(data.sensor_alerts, data.sensors_by_source);
-  } catch(e) {
+  const metrics = fetchMetrics(metricQs).then(data => {
+    if (gen !== metricsGen) return;
+    hideDashRefreshError();
+    renderMetrics(data);
+  }).catch(e => {
+    if (gen !== metricsGen) return;
     console.error('Dashboard load error:', e);
+    if (cachedMetrics) showDashRefreshError();
+  });
+  if (cachedMetrics && cachedWeek) {
+    Promise.all([metrics, week]).catch(e => console.error('Dashboard refresh error:', e));
+    return;
   }
-  await week;
+  await Promise.all([metrics, week]);
 }
 
 function updateRangeLabels() {
@@ -225,19 +301,33 @@ function renderCalendar(data) {
   calendarState = { cal, color, alertsFor };
 
   const list = document.getElementById('cal-alerts');
-  const items = [];
-  cal.dias.forEach(d => alertsFor(d).forEach(n => items.push(`<li>
-      <span class="cal-alert-date">⚠ ${fmtDateFull(d.fecha)}</span>
-      <i class="cal-dot" style="background:${color[n]}"></i>
-      ${esc(n)} trabajó en los 3 días anteriores y no tiene tarjas este día
-      <button class="cal-mute" data-mute="${esc(n)}">Silenciar</button>
-    </li>`)));
+  const section = document.getElementById('week-alerts-section');
+  const groups = [];
+  cal.dias.forEach(d => {
+    const names = alertsFor(d);
+    if (names.length) groups.push({ fecha: d.fecha, names });
+  });
   const muted = prefs.off ? '' : prefs.muted.length
     ? `<li class="cal-muted">Silenciados: ${prefs.muted.map(n =>
       `${esc(n)}<button data-unmute="${esc(n)}">reactivar</button>`).join(' · ')}</li>` : '';
-  list.innerHTML = prefs.off
-    ? '<li class="cal-muted">Alertas apagadas</li>'
-    : items.join('') + muted;
+  if (prefs.off) {
+    list.innerHTML = '<li class="cal-muted">Alertas apagadas</li>';
+  } else if (!groups.length) {
+    list.innerHTML = '<li class="cal-muted">Sin alertas de asistencia en esta semana</li>' + muted;
+  } else {
+    list.innerHTML = groups.map(g => `<li class="cal-alert-group">
+      <div class="cal-alert-group-head">
+        <span class="cal-alert-date">⚠ ${fmtDateFull(g.fecha)}</span>
+        <span>${g.names.length} contratista${g.names.length === 1 ? '' : 's'}</span>
+      </div>
+      ${g.names.map(n => `<div class="cal-alert-row">
+        <i class="cal-dot" style="background:${color[n]}"></i>
+        <span>${esc(n)}</span>
+        <button class="cal-mute" data-mute="${esc(n)}">Silenciar</button>
+      </div>`).join('')}
+    </li>`).join('') + muted;
+  }
+  if (section) section.hidden = prefs.off ? false : !groups.length && !prefs.muted.length;
   list.querySelectorAll('[data-mute]').forEach(b => b.addEventListener('click', () => {
     const p = readAlertPrefs();
     if (!p.muted.includes(b.dataset.mute)) p.muted.push(b.dataset.mute);
@@ -253,15 +343,20 @@ function renderCalendar(data) {
 async function loadWeek() {
   const gen = ++weekGen;
   const qs = weekParams().toString();
-  const res = await fetch('/api/dashboard/semana' + (qs ? '?' + qs : ''));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = await res.json();
-  if (gen !== weekGen) return;
-  lastWeekData = data;
-  renderWeekNav(data);
-  renderCalendar(data);
-  renderWeek(data);
-  renderCosecha(data);
+  const cached = dashCacheRead('week', qs);
+  if (cached) renderWeekPayload(cached);
+  try {
+    const res = await fetch('/api/dashboard/semana' + (qs ? '?' + qs : ''));
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (gen !== weekGen) return;
+    dashCacheWrite('week', qs, data);
+    hideDashRefreshError();
+    renderWeekPayload(data);
+  } catch (err) {
+    if (gen === weekGen && cached) showDashRefreshError();
+    throw err;
+  }
 }
 
 function renderWeekNav(data) {
@@ -320,7 +415,7 @@ function renderWeek(data) {
     projSub.textContent = 'Semana completa: es el total real';
   } else {
     proj.textContent = fmtCLP.format(data.proyeccion);
-    projSub.innerHTML = 'Estimado con el ritmo de la semana anterior' +
+    projSub.innerHTML = 'Ritmo de la semana anterior' +
       (data.anterior_total ? ` · ${changeBadge(data.proyeccion, data.anterior_total)} vs cerrada` : '');
   }
 
@@ -371,9 +466,12 @@ function renderWeekDays(data) {
     const tag = d.futuro ? 'div' : 'a';
     const href = d.futuro ? '' : ` href="${esc(reportLink('/tarjas/detalle', d.fecha, d.fecha))}"`;
     return `<${tag} class="${cls.join(' ')}"${href}>
-      <div class="week-day-label">Día ${d.dia} · ${esc(d.etiqueta)}</div>${warn}
+      <div class="week-day-top">
+        <div class="week-day-label">${esc(d.etiqueta)}</div>
+        ${warn}
+      </div>
       <div class="week-day-date">${fmtDateFull(d.fecha)}</div>
-      <div class="week-day-total">${total}</div>
+      <div class="week-day-total">${total || '—'}</div>
       ${c.faltan_datos ? '<span class="week-missing">Faltan datos</span>' : ''}
       <div class="cal-dots">${dots}</div>
     </${tag}>`;
@@ -394,7 +492,7 @@ function renderCosecha(data) {
   }
   const w = data.semana;
   document.getElementById('cosecha-link').setAttribute(
-    'href', reportLink('/cosecha/detalle', w.inicio, w.ultimo_dia),
+    'href', reportLink('/tarjas/cosecha/detalle', w.inicio, w.ultimo_dia),
   );
   document.getElementById('cosecha-rows').innerHTML = rows.map(r => `<tr>
       <td style="font-weight:600">${esc(r.predio)}</td>
@@ -549,33 +647,6 @@ function renderTopLabores(rows) {
       <td class="num">${fmtNum.format(r.jornadas)}</td>
       <td class="num">${fmtCLP.format(r.total)}</td>
     </tr>`
-  ).join('');
-}
-
-// ── Sensor alerts ────────────────────────────────────────────────────
-function renderAlerts(alerts, sources) {
-  const container = document.getElementById('sensor-alerts');
-
-  if (!alerts.length) {
-    container.innerHTML = '<div class="alert-empty">Todos los sensores operativos</div>';
-  } else {
-    container.innerHTML = '<div class="alert-list">' + alerts.map(a => {
-      const lastSeen = a.last_seen ? fmtDate(a.last_seen) : 'sin datos';
-      return `<div class="alert-item">
-        <div class="alert-dot"></div>
-        <span class="alert-name">${esc(a.sensor_name)}</span>
-        <span style="color:var(--text-muted);font-size:12px">${esc(a.field)} · ${esc(a.source)}</span>
-        <span class="alert-meta">Último: ${lastSeen}</span>
-      </div>`;
-    }).join('') + '</div>';
-  }
-
-  const srcContainer = document.getElementById('sensor-sources');
-  srcContainer.innerHTML = sources.map(s =>
-    `<div class="source-badge">
-      <div class="source-dot source-dot--${esc(s.source)}"></div>
-      ${esc(s.source)}: ${s.online}/${s.total} online
-    </div>`
   ).join('');
 }
 

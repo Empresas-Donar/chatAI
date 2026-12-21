@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Productos — Despacho{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/despacho_intranet.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container dv-page" data-page="productos">
+  <div class="page-header dv-header">
+    <div>
+      <h1>Productos</h1>
+      <p>Listado de venta. Cada fila apunta a un centro de costo de Odoo. Sincronizar actualiza esos centros y agrega los de cosecha que falten.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="dv-sync">Sincronizar con Odoo</button>
+  </div>
+
+  <div class="dv-toolbar">
+    <label class="dv-search">
+      Buscar
+      <input id="dv-search" type="search" placeholder="Nombre o centro de costo" autocomplete="off" />
+    </label>
+  </div>
+
+  <p class="err-text" id="dv-error" hidden></p>
+  <p class="dv-status" id="dv-status">Cargando…</p>
+  <p class="dv-ok" id="dv-ok" hidden></p>
+
+  <div class="table-card" id="dv-card" hidden>
+    <div class="table-header">
+      <span>Productos</span>
+      <span class="count" id="dv-count"></span>
+    </div>
+    <table class="tbl">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th>Centro de costo Odoo</th>
+        </tr>
+      </thead>
+      <tbody id="dv-body"></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/despacho_intranet.js?v={{ static_v }}"></script>
+{% endblock %}

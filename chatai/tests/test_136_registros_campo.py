@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 TARJAS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "tarjas_controller.py"
 )
 BASE_HTML = (
     Path(__file__).parent.parent / "frontend" / "templates" / "base.html"
@@ -153,14 +153,22 @@ def test_136_excel_route_exists():
 
 def test_136_nav_has_app_subgroup_and_leaf():
     html = _base_html()
+    side = (
+        Path(__file__).parent.parent
+        / "frontend"
+        / "templates"
+        / "partials"
+        / "tarjas_side_nav.html"
+    ).read_text(encoding="utf-8")
     landing = (
         Path(__file__).parent.parent / "frontend" / "templates" / "tarjas_landing.html"
     ).read_text(encoding="utf-8")
     assert '"label": "Registros de campo"' not in html
     assert '"href": "/tarjas/registros-campo"' not in html
     assert 'href="/tarjas/registros-campo"' not in landing
-    assert "Calendario" in landing
-    assert 'href="/tarjas/calendario"' in landing
+    assert 'href="/tarjas/registros-campo"' not in side
+    assert "Calendario" in side
+    assert 'href="/tarjas/calendario"' in side
 
 
 def test_136_sql_uses_parameterized_date_between():
