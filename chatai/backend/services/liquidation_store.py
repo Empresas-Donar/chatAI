@@ -6,6 +6,8 @@ import uuid
 from datetime import date, datetime
 from pathlib import Path
 
+from psycopg2 import errors
+
 from tarjas_empresa import not_tractorista_sql
 
 from services.contractor_report_alert import fold_name
@@ -122,6 +124,41 @@ def find_by_period(conn, kind: str, start: date, end: date) -> dict | None:
     return _liquidation_row(row)
 
 
+def refresh_row_counts(conn, liquidation_id: str, kind: str, start: date, end: date) -> None:
+    """Keep stored tarja counts aligned with the current period."""
+    kind_sql = (
+        "LOWER(TRIM(tipo_pago)) = 'tractorista'"
+        if kind == KIND_TRACTORISTA
+        else not_tractorista_sql()
+    )
+    with conn.cursor() as cur:
+        cur.execute(
+            f"""
+            UPDATE intranet.liquidacion_contratista c
+            SET "filas" = COALESCE(src.row_count, 0),
+                "filas_aprobadas" = COALESCE(src.approved_count, 0)
+            FROM intranet.liquidacion_contratista current
+            LEFT JOIN (
+                SELECT btrim("nombre_campo") AS empresa,
+                       btrim("contratista") AS contratista,
+                       COUNT(*)::int AS row_count,
+                       COUNT(*) FILTER (WHERE "estado" = 'Aprobado')::int AS approved_count
+                FROM appsheet.tarjas_pagos
+                WHERE "fecha"::date BETWEEN %s AND %s
+                  AND {kind_sql}
+                  AND btrim(coalesce("contratista", '')) <> ''
+                  AND btrim(coalesce("nombre_campo", '')) <> ''
+                GROUP BY 1, 2
+            ) src
+              ON btrim(current."empresa") = src.empresa
+             AND btrim(current."contratista") = src.contratista
+            WHERE c."id" = current."id"
+              AND c."liquidacion_id" = %s
+            """,
+            (start, end, liquidation_id),
+        )
+
+
 def load_liquidation(conn, liquidation_id: str) -> dict | None:
     with conn.cursor() as cur:
         cur.execute(
@@ -136,6 +173,9 @@ def load_liquidation(conn, liquidation_id: str) -> dict | None:
     if row is None:
         return None
     item = _liquidation_row(row)
+    refresh_row_counts(
+        conn, liquidation_id, item["kind"], item["start_date"], item["end_date"]
+    )
     item["contractors"] = load_contractors(conn, liquidation_id)
     return item
 
@@ -231,34 +271,43 @@ def create_liquidation(
         loaded["created"] = False
         return loaded
     liquidation_id = str(uuid.uuid4())
-    with conn.cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO intranet.liquidacion (
-                "id", "tipo", "fecha_inicio", "fecha_termino", "creado_en", "creado_por"
-            ) VALUES (%s, %s, %s, %s, %s, %s)
-            """,
-            (liquidation_id, kind, start, end, created_at, created_by),
-        )
-        for item in contractors:
+    try:
+        with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO intranet.liquidacion_contratista (
-                    "id", "liquidacion_id", "id_campo", "empresa", "contratista",
-                    "filas", "filas_aprobadas", "estado"
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO intranet.liquidacion (
+                    "id", "tipo", "fecha_inicio", "fecha_termino", "creado_en", "creado_por"
+                ) VALUES (%s, %s, %s, %s, %s, %s)
                 """,
-                (
-                    str(uuid.uuid4()),
-                    liquidation_id,
-                    item["farm_id"],
-                    item["empresa"],
-                    item["contractor"],
-                    item["row_count"],
-                    item["approved_count"],
-                    STATUS_DRAFT,
-                ),
+                (liquidation_id, kind, start, end, created_at, created_by),
             )
+            for item in contractors:
+                cur.execute(
+                    """
+                    INSERT INTO intranet.liquidacion_contratista (
+                        "id", "liquidacion_id", "id_campo", "empresa", "contratista",
+                        "filas", "filas_aprobadas", "estado"
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        liquidation_id,
+                        item["farm_id"],
+                        item["empresa"],
+                        item["contractor"],
+                        item["row_count"],
+                        item["approved_count"],
+                        STATUS_DRAFT,
+                    ),
+                )
+    except errors.UniqueViolation:
+        conn.rollback()
+        existing = find_by_period(conn, kind, start, end)
+        if existing is None:
+            raise
+        loaded = load_liquidation(conn, existing["id"])
+        loaded["created"] = False
+        return loaded
     loaded = load_liquidation(conn, liquidation_id)
     loaded["created"] = True
     return loaded

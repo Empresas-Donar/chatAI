@@ -661,3 +661,105 @@ def test_create_tractorista_month_then_history(client):
         created_id = None
     finally:
         _cleanup(created_id)
+
+
+def test_load_refreshes_approved_counts_from_current_tarjas():
+    from datetime import date
+
+    from services.liquidation_store import contractors_with_tarjas
+    from services.liquidation_store import find_by_period
+    from services.liquidation_store import load_liquidation
+
+    start = date(2026, 12, 9)
+    end = date(2026, 12, 15)
+    conn = get_connection()
+    try:
+        ensure_schema(conn)
+        live = [
+            row
+            for row in contractors_with_tarjas(conn, start, end, "tarjas")
+            if row["approved_count"] > 0
+        ]
+        assert live
+        existing = find_by_period(conn, "tarjas", start, end)
+        if existing is None:
+            pytest.skip("esa semana no tiene liquidación para refrescar")
+        week = load_liquidation(conn, existing["id"])
+        target = next(
+            row
+            for row in week["contractors"]
+            if row["farm_id"] == live[0]["farm_id"]
+            and row["contractor"] == live[0]["contractor"]
+        )
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                UPDATE intranet.liquidacion_contratista
+                SET "filas_aprobadas" = 0
+                WHERE "liquidacion_id" = %s
+                  AND "id_campo" = %s
+                  AND "contratista" = %s
+                """,
+                (existing["id"], target["farm_id"], target["contractor"]),
+            )
+        refreshed = load_liquidation(conn, existing["id"])
+        restored = next(
+            row
+            for row in refreshed["contractors"]
+            if row["farm_id"] == target["farm_id"]
+            and row["contractor"] == target["contractor"]
+        )
+        assert restored["approved_count"] == live[0]["approved_count"]
+        assert restored["approved_count"] > 0
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_create_returns_the_existing_week_after_a_unique_conflict(monkeypatch):
+    from datetime import date, datetime
+
+    from services import liquidation_store
+
+    start = date(2026, 12, 9)
+    end = date(2026, 12, 15)
+    conn = get_connection()
+    try:
+        ensure_schema(conn)
+        existing = liquidation_store.find_by_period(conn, "tarjas", start, end)
+        if existing is None:
+            pytest.skip("esa semana no tiene liquidación para el conflicto")
+        real_find = liquidation_store.find_by_period
+        calls = {"n": 0}
+
+        def hide_first(conn, kind, start, end):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return None
+            return real_find(conn, kind, start, end)
+
+        monkeypatch.setattr(liquidation_store, "find_by_period", hide_first)
+        contractors = liquidation_store.contractors_with_tarjas(
+            conn, start, end, "tarjas"
+        )
+        loaded = liquidation_store.create_liquidation(
+            conn,
+            kind="tarjas",
+            start=start,
+            end=end,
+            created_by="test",
+            created_at=datetime(2026, 12, 21, 0, 0),
+            contractors=contractors,
+        )
+        assert loaded["id"] == existing["id"]
+        assert loaded["created"] is False
+    finally:
+        conn.rollback()
+        conn.close()
+
+
+def test_contratistas_schema_dir_finds_intranet_sql():
+    from controllers.config.contratistas_controller import _SQL_DIR
+
+    assert (_SQL_DIR / "10_liquidaciones.sql").is_file()
+    assert (_SQL_DIR / "11_contratista_empresa.sql").is_file()

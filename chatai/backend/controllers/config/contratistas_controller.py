@@ -37,7 +37,18 @@ logger = logging.getLogger("controllers.contratistas")
 router = APIRouter(dependencies=[Depends(require_auth)])
 
 _templates: Jinja2Templates = None
-_SQL_DIR = Path(__file__).resolve().parents[3] / "sql" / "intranet"
+
+
+def _intranet_sql_dir() -> Path:
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        folder = parent / "sql" / "intranet"
+        if folder.is_dir() and any(folder.glob("*.sql")):
+            return folder
+    return here.parents[4] / "sql" / "intranet"
+
+
+_SQL_DIR = _intranet_sql_dir()
 
 _SELECT_SQL = """
 SELECT

@@ -123,3 +123,24 @@ def test_registros_include_today_dispatch(client):
     assert "order_line/product_id" in text
     assert "Donar uno" in text
     assert "733" in text or "735" in text
+
+
+def test_catalog_writes_require_utilities(client):
+    outsider = TestClient(app, follow_redirects=False)
+    outsider.cookies.set(_SESSION_COOKIE, _signer().dumps("lector@example.com"))
+    created = outsider.post(
+        "/api/despacho/v2/precios",
+        json={
+            "producto_ids": ["x"],
+            "cliente_ids": [""],
+            "calidad_id": "x",
+            "forma_venta_id": "x",
+            "precio": 1,
+            "fecha": "2099-01-01",
+        },
+    )
+    assert created.status_code == 403
+    synced = outsider.post("/api/despacho/v2/productos/sync")
+    assert synced.status_code == 403
+    deleted = outsider.delete("/api/despacho/v2/choferes/missing")
+    assert deleted.status_code == 403

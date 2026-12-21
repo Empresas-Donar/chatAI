@@ -38,7 +38,7 @@ from pydantic import BaseModel
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
-from auth import require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 from services.cosecha_pago import payable as cosecha_payable
 from tarjas_empresa import markup_pct, not_tractorista_sql, total_empresa
@@ -1404,12 +1404,17 @@ def _logo_b64() -> str:
     in table cells (issue #12). Resizing to ≤200 px wide brings the base64 to
     ~29 KB, which xhtml2pdf handles correctly.
     """
-    path = (
-        Path(__file__).parent.parent.parent
+    path = next(
+        (
+            parent / "frontend" / "static" / "img" / "donar_logo.png"
+            for parent in Path(__file__).resolve().parents
+            if (parent / "frontend" / "static" / "img" / "donar_logo.png").is_file()
+        ),
+        Path(__file__).resolve().parents[3]
         / "frontend"
         / "static"
         / "img"
-        / "donar_logo.png"
+        / "donar_logo.png",
     )
     try:
         from PIL import Image
@@ -1771,7 +1776,7 @@ async def billing_company_get(contratista: str, empresa: str):
 
 
 @router.put("/api/odoo/facturacion/empresa")
-async def billing_company_put(body: BillingCompanyIn):
+async def billing_company_put(body: BillingCompanyIn, _user=Depends(require_utilidades)):
     company_id = _company_id_or_400(body.company_id)
     try:
         conn = get_connection()

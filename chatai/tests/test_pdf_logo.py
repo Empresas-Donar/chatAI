@@ -209,3 +209,15 @@ td {{ padding: 3px; border: 1px solid #ccc; }}
         # Must be valid base64
         decoded = base64.b64decode(result)
         assert len(decoded) > 0
+
+    def test_moved_controllers_still_read_the_logo(self, logo_exists):
+        """Controller packages sit one folder deeper than the original path."""
+        if not logo_exists:
+            pytest.skip("Logo file not present")
+        from controllers.tarjas.purchase_orders_controller import _logo_b64 as oc_logo
+        from controllers.tarjas.tarjas_controller import _logo_b64 as tarjas_logo
+
+        for logo in (tarjas_logo(), oc_logo()):
+            assert logo
+            assert len(logo) < 100_000
+            assert base64.b64decode(logo)[:8] == b"\x89PNG\r\n\x1a\n"

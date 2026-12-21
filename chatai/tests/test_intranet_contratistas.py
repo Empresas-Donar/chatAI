@@ -248,6 +248,15 @@ def test_billing_pdf_can_choose_and_save_donar_company():
         assert again.status_code == 200
         assert again.json()["company_id"] == 2
         assert again.json()["configured"] is True
+
+        outsider = TestClient(app, follow_redirects=False)
+        outsider.cookies.set(_SESSION_COOKIE, _signer().dumps("lector@example.com"))
+        denied = outsider.put("/api/odoo/facturacion/empresa", json={
+            "contratista": "TEST CONTRATISTA FACTURA",
+            "empresa": "ISLA DE MAIPO",
+            "company_id": 3,
+        })
+        assert denied.status_code == 403
     finally:
         deleted = client.delete(f"/api/contratistas/{contractor_id}")
         assert deleted.status_code == 200

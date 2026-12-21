@@ -440,12 +440,17 @@ def _logo_b64() -> str:
     in table cells (issue #12). Resizing to ≤200 px wide brings the base64 to
     ~29 KB, which xhtml2pdf handles correctly.
     """
-    path = (
-        Path(__file__).parent.parent.parent
+    path = next(
+        (
+            parent / "frontend" / "static" / "img" / "donar_logo.png"
+            for parent in Path(__file__).resolve().parents
+            if (parent / "frontend" / "static" / "img" / "donar_logo.png").is_file()
+        ),
+        Path(__file__).resolve().parents[3]
         / "frontend"
         / "static"
         / "img"
-        / "donar_logo.png"
+        / "donar_logo.png",
     )
     try:
         from PIL import Image

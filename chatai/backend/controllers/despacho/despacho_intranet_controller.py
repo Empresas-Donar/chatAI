@@ -18,7 +18,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 
-from auth import require_auth
+from auth import require_auth, require_utilidades
 from db import get_connection
 from services import despacho_v2 as store
 
@@ -151,7 +151,7 @@ async def api_productos():
 
 
 @router.post("/api/despacho/v2/productos/sync")
-async def api_productos_sync():
+async def api_productos_sync(_user=Depends(require_utilidades)):
     conn = _connect()
     try:
         return store.sync_productos_odoo(conn)
@@ -175,7 +175,7 @@ async def api_precios():
 
 
 @router.post("/api/despacho/v2/precios")
-async def api_precio_create(payload: dict = Body(...)):
+async def api_precio_create(payload: dict = Body(...), _user=Depends(require_utilidades)):
     conn = _connect()
     try:
         return store.save_precio(conn, payload)
@@ -187,7 +187,9 @@ async def api_precio_create(payload: dict = Body(...)):
 
 
 @router.patch("/api/despacho/v2/precios/{precio_id}")
-async def api_precio_update(precio_id: str, payload: dict = Body(...)):
+async def api_precio_update(
+    precio_id: str, payload: dict = Body(...), _user=Depends(require_utilidades)
+):
     conn = _connect()
     try:
         return store.save_precio(conn, payload, precio_id)
@@ -199,7 +201,7 @@ async def api_precio_update(precio_id: str, payload: dict = Body(...)):
 
 
 @router.delete("/api/despacho/v2/precios/{precio_id}")
-async def api_precio_delete(precio_id: str):
+async def api_precio_delete(precio_id: str, _user=Depends(require_utilidades)):
     conn = _connect()
     try:
         store.delete_precio(conn, precio_id)
@@ -221,7 +223,7 @@ async def api_choferes():
 
 
 @router.post("/api/despacho/v2/choferes")
-async def api_chofer_create(payload: dict = Body(...)):
+async def api_chofer_create(payload: dict = Body(...), _user=Depends(require_utilidades)):
     conn = _connect()
     try:
         return store.save_chofer(conn, payload)
@@ -233,7 +235,9 @@ async def api_chofer_create(payload: dict = Body(...)):
 
 
 @router.patch("/api/despacho/v2/choferes/{chofer_id}")
-async def api_chofer_update(chofer_id: str, payload: dict = Body(...)):
+async def api_chofer_update(
+    chofer_id: str, payload: dict = Body(...), _user=Depends(require_utilidades)
+):
     conn = _connect()
     try:
         return store.save_chofer(conn, payload, chofer_id)
@@ -245,7 +249,7 @@ async def api_chofer_update(chofer_id: str, payload: dict = Body(...)):
 
 
 @router.delete("/api/despacho/v2/choferes/{chofer_id}")
-async def api_chofer_delete(chofer_id: str):
+async def api_chofer_delete(chofer_id: str, _user=Depends(require_utilidades)):
     conn = _connect()
     try:
         store.delete_chofer(conn, chofer_id)
@@ -276,7 +280,7 @@ async def api_vehiculos():
 
 
 @router.post("/api/despacho/v2/vehiculos")
-async def api_vehiculo_create(payload: dict = Body(...)):
+async def api_vehiculo_create(payload: dict = Body(...), _user=Depends(require_utilidades)):
     conn = _connect()
     try:
         return store.save_vehiculo(conn, payload)
@@ -288,7 +292,9 @@ async def api_vehiculo_create(payload: dict = Body(...)):
 
 
 @router.patch("/api/despacho/v2/vehiculos/{vehiculo_id}")
-async def api_vehiculo_update(vehiculo_id: str, payload: dict = Body(...)):
+async def api_vehiculo_update(
+    vehiculo_id: str, payload: dict = Body(...), _user=Depends(require_utilidades)
+):
     conn = _connect()
     try:
         return store.save_vehiculo(conn, payload, vehiculo_id)
@@ -300,7 +306,7 @@ async def api_vehiculo_update(vehiculo_id: str, payload: dict = Body(...)):
 
 
 @router.delete("/api/despacho/v2/vehiculos/{vehiculo_id}")
-async def api_vehiculo_delete(vehiculo_id: str):
+async def api_vehiculo_delete(vehiculo_id: str, _user=Depends(require_utilidades)):
     conn = _connect()
     try:
         store.delete_vehiculo(conn, vehiculo_id)
