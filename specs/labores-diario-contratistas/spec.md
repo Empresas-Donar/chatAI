@@ -2,6 +2,33 @@
 # Path: specs/labores-diario-contratistas/spec.md
 date: 2026-12-21
 
+## Contexto
+
+Hoy el jefe de campo revisa las labores de los contratistas en el reporte de Looker Studio **«Labores de Contratistas Isla de Maipo»**. Ese reporte tiene tres problemas:
+
+- **Sale vacío.** Lee la pestaña Pagos de la hoja Labor ISLA, que no recibe registros desde el **27/05/2026**.
+- **Cubre un solo caso.** Tiene un filtro fijo para HERBI ML SPA en Isla de Maipo. No hay versión para los otros contratistas ni para Talagante, Zuñiga o Kontrolag.
+- **Hay que ir a buscarlo.** Nadie recibe nada. El que no abre Looker no se entera de cuánto se pagó ayer ni de qué falta aprobar.
+
+Este cambio reconstruye ese reporte con los datos que ya están en la intranet (`appsheet.tarjas_pagos`). Además lo **envía todos los días al grupo de WhatsApp de tarjas de cada campo**, con un PDF por contratista. Se apoya en lo que ya funciona: los grupos y los días de trabajo de `intranet.campos` (alerta de las 08:00) y el envío por Whapi del reporte semanal.
+
+### Decisiones tomadas con el usuario
+
+| Tema | Decisión |
+| --- | --- |
+| Frecuencia y formato | Diario, un PDF por contratista |
+| Qué tarjas entran | Solo las **aprobadas** |
+| Hora | **11:30** por defecto, editable, para dar tiempo a aprobar |
+| Contratista con tarjas de ayer y ninguna aprobada | Recibe el texto `<contratista> - Sin aprobación de ayer` |
+| Contratista sin tarjas ayer | No recibe nada (ya lo avisa la alerta de las 08:00) |
+| Días | Solo si ayer fue día de trabajo del campo en `intranet.campos` |
+| Grupos | Los 4 de tarjas que ya existen (Talagante, Isla de Maipo, Zuñiga, Kontrolag) |
+| Montos | Pago AppSheet: Total Trabajador, Total Contratista y Total a Pagar. No es Costo Empresa |
+| Datos personales | Nombre y RUT del trabajador, como en la hoja Labor ISLA |
+| Alcance | Sin tractoristas, sin bonos, sin cosecha |
+| PDF | 3 páginas, como Looker |
+| Ejecución | Cloud Run Job cada media hora, configurable en Alertas |
+
 ## What
 
 Clon del reporte de Looker Studio «Labores de Contratistas Isla de Maipo», para todos los campos y todos los contratistas, armado con `appsheet.tarjas_pagos` en vez de la hoja Labor ISLA.
@@ -17,6 +44,43 @@ Un contratista que no registró nada ayer no recibe nada: eso ya lo avisa la ale
 Solo se envía si ayer estaba marcado como día de trabajo del campo en `intranet.campos` (las filas de `alerta-tarjas-registro`). Si no, queda `dia_apagado` en el historial.
 
 Los grupos son los cuatro de `intranet.campos`: Tarjas Talagante, Tarjas Isla de Maipo, Tarjas Zuñiga y Tarjas Kontrolag.
+
+## Casos de usuario
+
+**1. Jefe de campo: revisar lo de ayer sin abrir nada.**
+El lunes 21/12 a las 11:30 llega al grupo *Tarjas Isla de Maipo*:
+> Buenos días, labores de ayer 20/12/2026 en Isla de Maipo por contratista:
+> 📄 `Isla de Maipo(HERBI ML SPA) 20-12-2026.pdf`
+
+Al abrir el PDF ve el Promedio Pago de ayer, cuántos trabajadores hubo a trato y al día, y qué se pagó en cada labor y CC (por ejemplo, labor 3.5, CC 430, a trato: $35.000 al trabajador, $12.250 al contratista, $47.250 en total).
+
+**2. Contratista: ver lo que ganó cada trabajador en la semana.**
+El cuadrillero de HERBI ML SPA ve en la página 2 a cada trabajador con nombre y RUT, lo ganado cada día del 14 al 20/12 y el total de la semana. Así puede comparar con su planilla antes de pagar. La página 3 muestra las horas extra de esos mismos días.
+
+**3. Contratista que no tiene tarjas aprobadas.**
+ISLACOR registró tarjas el 20/12, pero a las 11:30 ninguna está aprobada. El grupo recibe:
+> ISLACOR - Sin aprobación de ayer
+
+Quien aprueba sabe qué falta. ISLACOR no recibe un PDF vacío ni con datos sin aprobar.
+
+**4. Contratista que no trabajó ayer.**
+Un contratista sin tarjas el 20/12 no aparece en el envío. Si al campo le faltan tarjas, eso ya lo avisa la alerta de las 08:00.
+
+**5. Día no laboral.**
+Kontrolag tiene apagados sábado y domingo en Alertas. El lunes no llega nada por el domingo, y el historial queda como «Día no laboral». Los demás campos sí reciben el reporte.
+
+**6. Administrador: probar antes de encender.**
+En `/utilidades/alertas`, en la sección «Labores de ayer por contratista», el administrador:
+- elige un día y ve, campo por campo, qué recibirá cada contratista (PDF o aviso);
+- abre cualquier PDF;
+- escribe su celular y pulsa «Enviar prueba». El paquete llega solo a su teléfono. Si en vez del celular pone el id de un grupo de campo, la prueba se rechaza;
+- cambia la hora o el texto del mensaje (`{fecha}`, `{campo}`) y enciende el envío.
+
+**7. Administrador: reenviar a mano sin duplicar.**
+Si Whapi falló a mitad de envío, el historial lo marca como «Error de Whapi». Con «Enviar a los grupos» solo sale lo que faltó: el encabezado y los PDF que ya llegaron no se repiten.
+
+**8. El job corre dos veces.**
+El scheduler corre cada media hora y el job solo envía entre la hora guardada y 30 minutos después. Si dos corridas coinciden, el lock por campo y día y los índices únicos impiden mensajes duplicados.
 
 ## El PDF
 
@@ -94,6 +158,13 @@ Permiso: `require_utilidades`, igual que Alertas.
 
 ## Tests
 
-- `chatai/tests/test_labores_diario.py`: 20 tests sin base de datos ni HTTP.
+- `chatai/tests/test_labores_diario.py`: 20 tests sin base de datos ni HTTP. Cubren los casos de usuario 1, 3, 5, 6, 7 y 8.
 - Se probó además contra un PostgreSQL local con tablas mínimas: el SQL se aplica dos veces sin error, el envío deja encabezado, PDF y aviso, Kontrolag en domingo queda `dia_apagado` y la segunda corrida no hace llamadas. Las rutas y la pantalla se revisaron con datos de prueba.
 - No se llamó a Whapi. No se ejecutó el job ni se creó el scheduler.
+
+## Pendiente de la especificación original
+La especificación abría dudas sobre la hoja Labor ISLA que este cambio no necesita resolver, porque ya no la usa:
+- la tarifa de HERBI (35/35 o 50/45);
+- dónde se registran las labores después del 27/05/2026.
+
+Los montos salen de `total_trabajado` y `total_contratista` tal como quedan en las tarjas.
