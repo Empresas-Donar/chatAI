@@ -13,7 +13,7 @@ from services.export_filename import contractor_field_filename
 
 
 def contractor_report_ids() -> tuple[str, ...]:
-    from controllers.reports_controller import contractor_report_ids as page_ids
+    from controllers.tarjas.reports_controller import contractor_report_ids as page_ids
 
     return page_ids()
 
@@ -24,7 +24,7 @@ def pdf_filename(contractor: str, empresa: str) -> str:
 
 def detalle_where(start: date, end: date, contractor: str | None = None, empresa: str | None = None):
     """Approved contractor tarjas in the week. Tractorista rows stay out."""
-    import controllers.tarjas_controller as tarjas
+    import controllers.tarjas.tarjas_controller as tarjas
 
     return tarjas._build_detalle_filters(
         start.isoformat(),
@@ -40,8 +40,8 @@ def render_detalle_pdf(cur, start: date, end: date, contractor: str, empresa: st
     A contractor with only cosecha still gets the document. The document
     itself is render_bulk_pdf with the contractor report ids.
     """
-    import controllers.tarjas_controller as tarjas
-    from controllers.reports_controller import render_bulk_pdf
+    import controllers.tarjas.tarjas_controller as tarjas
+    from controllers.tarjas.reports_controller import render_bulk_pdf
 
     start_s = start.isoformat()
     end_s = end.isoformat()

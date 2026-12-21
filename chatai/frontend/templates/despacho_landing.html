@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+
+{% block title %}Despacho — Donar{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/hub.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="hub-page hub-page--module">
+  <header class="hub-hero">
+    <p class="hub-kicker"><a href="/">Inicio</a> · Despacho</p>
+    <h1>Despacho</h1>
+    <p class="hub-lead">Registros del camión, catálogo de productos, lista de precios, choferes y vehículos.</p>
+  </header>
+
+  <section class="hub-group">
+    <h2>Operación</h2>
+    <div class="hub-link-grid">
+      <a href="/despacho/registros">Registros</a>
+      <a href="/despacho/precios">Precios</a>
+    </div>
+  </section>
+
+  <section class="hub-group">
+    <h2>Catálogo</h2>
+    <div class="hub-link-grid">
+      <a href="/despacho/productos">Productos</a>
+      <a href="/despacho/choferes">Choferes</a>
+      <a href="/despacho/vehiculos">Vehículos</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

@@ -22,7 +22,7 @@ import os
 from pathlib import Path
 
 TARJAS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "tarjas_controller.py"
 )
 
 

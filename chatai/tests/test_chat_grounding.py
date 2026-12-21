@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from controllers.chat_controller import _answer_is_ungrounded
+from controllers.chat.chat_controller import _answer_is_ungrounded
 
 _FAKE = """
 En total, se utilizaron 17 bins para recolectar los 752 capachos del día.

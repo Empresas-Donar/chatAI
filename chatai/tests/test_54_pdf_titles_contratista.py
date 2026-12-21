@@ -10,7 +10,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.tarjas_controller as tc  # noqa: E402
+import controllers.tarjas.tarjas_controller as tc  # noqa: E402
 
 
 class TestPdfTitleHelper:
@@ -56,7 +56,7 @@ class TestPdfTitleHelper:
         bulk generator dict resolves to the shared builders."""
         import inspect
 
-        import controllers.reports_controller as rc
+        import controllers.tarjas.reports_controller as rc
 
         # Directly verifies the "general" and "contratista" bulk sections
         # delegate to tarjas_controller's shared builders, not a local copy.
@@ -91,7 +91,7 @@ class TestPdfTitleIntegration:
         return asyncio.run(coro)
 
     def setup_method(self, monkeypatch=None):
-        import controllers.tarjas_controller as _tc
+        import controllers.tarjas.tarjas_controller as _tc
 
         self._orig_header = _tc._pdf_header
         _tc._pdf_header = (
@@ -99,7 +99,7 @@ class TestPdfTitleIntegration:
         )
 
     def teardown_method(self, monkeypatch=None):
-        import controllers.tarjas_controller as _tc
+        import controllers.tarjas.tarjas_controller as _tc
 
         _tc._pdf_header = self._orig_header
 

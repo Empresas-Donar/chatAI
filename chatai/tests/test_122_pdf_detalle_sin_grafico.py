@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.tarjas_controller as tc
+import controllers.tarjas.tarjas_controller as tc
 from db import get_connection
 
 

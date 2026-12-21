@@ -12,7 +12,7 @@ from fastapi import HTTPException
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=False)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
-from controllers.tractores_controller import (  # noqa: E402
+from controllers.config.tractores_controller import (  # noqa: E402
     ConductorIn,
     TractorIn,
     _clean_perfil,

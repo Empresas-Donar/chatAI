@@ -32,13 +32,17 @@
   <div id="empty-box" class="empty-state hidden">
     <h3>No hay datos para esta orden</h3>
     <p>No hay labores de cuadrilla (trato o al día) para este contratista en estas fechas.</p>
-    <p>Los pagos de tractorista están en <a href="/odoo/tarjas-tractorista">Orden de compra tractorista</a>.</p>
+    <p>Los pagos de tractorista están en <a href="/tarjas/odoo/tractorista">Orden de compra tractorista</a>.</p>
   </div>
 
   <!-- Billing Order Document -->
   <div id="bo-document">
 
     <div class="print-actions">
+      <label class="bo-bill-to">
+        Facturar a
+        <select id="doc-bill-company"></select>
+      </label>
       <button class="btn btn-secondary" id="btn-pdf" disabled>Descargar PDF</button>
     </div>
 
@@ -50,6 +54,7 @@
       <div class="oc-company">
         <div class="oc-company-name" id="doc-company"></div>
         <div class="oc-company-sub">Contratista: <span id="doc-contractor"></span></div>
+        <div class="oc-company-sub">Facturar a: <span id="doc-bill-to"></span></div>
         <div class="oc-company-week" id="doc-week"></div>
       </div>
       <div class="oc-dates">

@@ -7,141 +7,58 @@
   <link rel="icon" type="image/png" sizes="32x32" href="/static/img/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/static/img/favicon-16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/static/img/apple-touch-icon.png" />
-  <link rel="stylesheet" href="/static/styles.css?v={{ static_v }}&r=5" />
+  <link rel="stylesheet" href="/static/styles.css?v={{ static_v }}&r=8" />
   {% block head_extra %}{% endblock %}
 </head>
 <body>
 
-{# ── Navigation menu structure ──
-   Levels:
-     top-level:  { href, label, icon }  OR  { label, icon, children: [...] }
-     group:      { label, icon, children: [ subgroup | leaf ] }
-     subgroup:   { label, children: [ leaf ] }
-     leaf:       { href, label }
+{# ── Module-aware navigation ──
+   Header select switches modules. Sensors and Configuración keep their page links.
 #}
+{% set _path = request.url.path %}
+{% set _is_alertas = _path.startswith('/utilidades/alertas') %}
+{% set _is_contratistas = _path.startswith('/utilidades/contratistas') %}
+{% set _is_config = (_path == '/configuracion' or _path.startswith('/utilidades') or _path in ['/migrador', '/looker', '/chat/prompt-editor']) and not _is_alertas and not _is_contratistas %}
+{% set _is_chat = _path.startswith('/chat') and _path != '/chat/prompt-editor' %}
+{% set _is_sensors = _path == '/sensores' or _path.startswith('/sensors') %}
+{% set _is_despacho = _path.startswith('/despacho') %}
+{% set _is_tarjas = _path == '/tarjas' or _path.startswith('/tarjas/') or _path.startswith('/dashboard') or _path.startswith('/reportes') or _path.startswith('/odoo') or _path.startswith('/cosecha') or _is_alertas or _is_contratistas %}
+
+{% if _is_sensors %}
+{% set nav_menu = [
+  { "href": "/sensors", "label": "Inventario", "icon": "apps" },
+  { "href": "/sensors/status", "label": "Estado diario", "icon": "pulse" },
+] %}
+{% elif _is_config %}
 {% set nav_menu = [
   {
-    "href": "/chat",
-    "label": "Chat IA",
-    "icon": "pulse",
-  },
-  {
-    "label": "Catálogo de Reportes",
-    "icon": "apps",
-    "children": [
-      {
-        "label": "Dashboard",
-        "icon": "home",
-        "children": [
-          { "href": "/dashboard", "label": "Resumen general" },
-        ]
-      },
-      {
-        "label": "Tarjas",
-        "icon": "clipboard",
-        "children": [
-          {
-            "label": "Contratistas",
-            "children": [
-              { "href": "/tarjas/detalle",         "label": "Detalle operacional" },
-              { "href": "/tarjas/contratista",     "label": "Por persona operacional" },
-              { "href": "/tarjas/general",         "label": "General operacional" },
-              { "href": "/tarjas/resumen-persona", "label": "Resumen por persona" },
-              { "href": "/tarjas/resumen-horas",          "label": "Horas extra por persona" },
-              { "href": "/tarjas/jornadas-trabajador", "label": "Jornadas por trabajador" },
-              { "href": "/tarjas/bono-mensual", "label": "Bonos mensuales" },
-              { "href": "/tarjas/hora-ponderada-9h", "label": "Hora ponderada estandarizada a 9 horas" },
-            ]
-          },
-          {
-            "label": "Tractoristas",
-            "children": [
-              { "href": "/tarjas/detalle-tractorista",         "label": "Detalle tractorista" },
-              { "href": "/tarjas/general-tractorista",         "label": "General tractorista" },
-              { "href": "/tarjas/resumen-persona-tractorista", "label": "Resumen tractorista" },
-            ]
-          },
-          {
-            "label": "App",
-            "children": [
-              { "href": "/tarjas/calendario", "label": "Calendario" },
-            ]
-          },
-        ]
-      },
-      {
-        "label": "Despacho",
-        "icon": "truck",
-        "children": [
-          { "href": "/despacho/resumen", "label": "Resumen" },
-          { "href": "/despacho/ordenes", "label": "Órdenes de venta" },
-        ]
-      },
-      {
-        "label": "Cosecha",
-        "icon": "harvest",
-        "children": [
-          { "href": "/cosecha/detalle", "label": "Detalle operacional" },
-          { "href": "/cosecha/trazabilidad", "label": "Trazabilidad" },
-        ]
-      },
-      {
-        "label": "Descargas",
-        "icon": "download",
-        "children": [
-          { "href": "/reportes", "label": "Reportes PDF" },
-        ]
-      },
-    ]
-  },
-  {
-    "label": "Odoo",
-    "icon": "odoo",
-    "children": [
-      {
-        "label": "Tarjas",
-        "icon": "clipboard",
-        "children": [
-          { "href": "/odoo/tarjas",              "label": "Orden de compra" },
-          { "href": "/odoo/tarjas-tractorista", "label": "Orden de compra tractorista" },
-          { "href": "/odoo/facturacion",        "label": "Orden de facturación" },
-          { "href": "/tarjas/notas",            "label": "Nota de crédito" },
-        ]
-      },
-      {
-        "label": "Despachos",
-        "icon": "truck",
-        "children": [
-          { "href": "/despacho/ordenes", "label": "Órdenes de venta" },
-          { "href": "/despacho/guia",    "label": "Guía de despacho" },
-        ]
-      },
-    ]
-  },
-  {
-    "label": "Sensores",
-    "icon": "pulse",
-    "children": [
-      { "href": "/sensors",        "label": "Inventario" },
-      { "href": "/sensors/status", "label": "Estado Diario" },
-    ]
-  },
-  {
-    "label": "Utilidades",
+    "label": "Configuración",
     "icon": "tools",
     "admin_only": true,
     "children": [
-      { "href": "/migrador",           "label": "Appsheet to PostgreSQL" },
-      { "href": "/chat/prompt-editor", "label": "Prompt del sistema" },
-      { "href": "/looker",             "label": "Looker Studio" },
-      { "href": "/utilidades/roles",   "label": "Roles de usuario" },
+      { "href": "/configuracion", "label": "Todas las opciones" },
+      { "href": "/utilidades/roles", "label": "Roles de usuario" },
       { "href": "/utilidades/contratistas", "label": "Contratistas" },
       { "href": "/utilidades/centros-costo", "label": "Centros de costo" },
       { "href": "/utilidades/tractores", "label": "Tractores" },
       { "href": "/utilidades/alertas", "label": "Alertas tarjas" },
+      { "href": "/migrador", "label": "Appsheet to PostgreSQL" },
+      { "href": "/chat/prompt-editor", "label": "Prompt del sistema" },
+      { "href": "/looker", "label": "Looker Studio" },
     ]
   },
 ] %}
+{% else %}
+{% set nav_menu = [] %}
+{% endif %}
+
+{% set _module_home = '/' %}
+{% if _is_tarjas %}{% set _module_home = '/tarjas/dashboard' %}
+{% elif _is_despacho %}{% set _module_home = '/despacho' %}
+{% elif _is_sensors %}{% set _module_home = '/sensores' %}
+{% elif _is_config %}{% set _module_home = '/configuracion' %}
+{% elif _is_chat %}{% set _module_home = '/chat' %}
+{% endif %}
 
 {#
   Helper macro: check if any descendant href matches current path.
@@ -155,13 +72,27 @@
 
   <div class="navbar-divider"></div>
 
+  <label class="nav-module-switch">
+    <span class="nav-module-switch-label">Módulo</span>
+    <select id="nav-module-select" class="nav-module-select" aria-label="Cambiar de módulo">
+      <option value="/" {% if _module_home == '/' %}selected{% endif %}>Inicio</option>
+      <option value="/tarjas/dashboard" {% if _module_home == '/tarjas/dashboard' %}selected{% endif %}>Tarjas</option>
+      <option value="/despacho" {% if _module_home == '/despacho' %}selected{% endif %}>Despacho</option>
+      <option value="/sensores" {% if _module_home == '/sensores' %}selected{% endif %}>Sensores</option>
+      {% if can_utilities %}
+      <option value="/configuracion" {% if _module_home == '/configuracion' %}selected{% endif %}>Configuración</option>
+      {% endif %}
+      <option value="/chat" {% if _module_home == '/chat' %}selected{% endif %}>Chat IA</option>
+    </select>
+  </label>
+
   <div class="navbar-nav">
     {% for item in nav_menu %}
       {% if not (item.admin_only is defined and item.admin_only and not can_utilities) %}
 
       {% if item.href is defined %}
         {# ── Simple top-level link ── #}
-        <a href="{{ item.href }}" class="nav-link{% if request.url.path == item.href %} active{% endif %}">
+        <a href="{{ item.href }}" class="nav-link{% if request.url.path == item.href or (item.href == '/tarjas' and _is_tarjas) or (item.href == '/sensores' and _is_sensors) or (item.href == '/despacho' and _is_despacho) %} active{% endif %}">
           {% include "partials/nav_icon.html" %}
           {{ item.label }}
         </a>
@@ -170,6 +101,12 @@
         {# ── Top-level dropdown ── #}
         {# Detect active: walk children (groups or leaves) #}
         {% set ns = namespace(active=false) %}
+        {% if item.label == 'Tarjas' and _is_tarjas %}
+          {% set ns.active = true %}
+        {% endif %}
+        {% if item.label == 'Configuración' and _is_config %}
+          {% set ns.active = true %}
+        {% endif %}
         {% for child in item.children %}
           {% if child.href is defined and request.url.path == child.href %}
             {% set ns.active = true %}
@@ -286,7 +223,19 @@
 </nav>
 
 {% set _gf_path = request.url.path %}
-{% set show_global_filters = _gf_path.startswith('/tarjas') or _gf_path.startswith('/dashboard') or _gf_path.startswith('/reportes') or _gf_path.startswith('/odoo') or _gf_path.startswith('/despacho') or _gf_path.startswith('/cosecha') %}
+{% set _despacho_legacy = _gf_path in ['/despacho/resumen', '/despacho/ordenes', '/despacho/guia', '/despacho/odoo'] %}
+{% set show_global_filters = (_gf_path.startswith('/tarjas/') and not _gf_path.startswith('/tarjas/liquidaciones') and _gf_path != '/tarjas/reportes') or _despacho_legacy %}
+{% if _is_tarjas or _is_despacho %}
+<div class="module-shell">
+  <aside class="side-nav" aria-label="{% if _is_despacho %}Despacho{% else %}Reportes de Tarjas{% endif %}">
+    {% if _is_despacho %}
+      {% include "partials/despacho_side_nav.html" %}
+    {% else %}
+      {% include "partials/tarjas_side_nav.html" %}
+    {% endif %}
+  </aside>
+  <div class="module-main">
+{% endif %}
 {% if show_global_filters %}
 {% set _gf_attrs %}{% block gf_attrs %}{% endblock %}{% endset %}
 <div class="global-filter-bar" id="global-filter-bar" {{ _gf_attrs|trim }}>
@@ -345,10 +294,32 @@
     </button>
   </div>
   <nav class="mobile-nav">
+    <label class="mobile-module-switch">
+      <span>Módulo</span>
+      <select id="nav-module-select-mobile" class="nav-module-select" aria-label="Cambiar de módulo">
+        <option value="/" {% if _module_home == '/' %}selected{% endif %}>Inicio</option>
+        <option value="/tarjas/dashboard" {% if _module_home == '/tarjas/dashboard' %}selected{% endif %}>Tarjas</option>
+        <option value="/despacho" {% if _module_home == '/despacho' %}selected{% endif %}>Despacho</option>
+        <option value="/sensores" {% if _module_home == '/sensores' %}selected{% endif %}>Sensores</option>
+        {% if can_utilities %}
+        <option value="/configuracion" {% if _module_home == '/configuracion' %}selected{% endif %}>Configuración</option>
+        {% endif %}
+        <option value="/chat" {% if _module_home == '/chat' %}selected{% endif %}>Chat IA</option>
+      </select>
+    </label>
+    {% if _is_tarjas or _is_despacho %}
+    <div class="mobile-side-nav">
+      {% if _is_despacho %}
+        {% include "partials/despacho_side_nav.html" %}
+      {% else %}
+        {% include "partials/tarjas_side_nav.html" %}
+      {% endif %}
+    </div>
+    {% endif %}
     {% for item in nav_menu %}
       {% if not (item.admin_only is defined and item.admin_only and not can_utilities) %}
       {% if item.href is defined %}
-        <a href="{{ item.href }}" class="mobile-nav-link{% if request.url.path == item.href %} active{% endif %}">
+        <a href="{{ item.href }}" class="mobile-nav-link{% if request.url.path == item.href or (item.href == '/tarjas' and _is_tarjas) or (item.href == '/sensores' and _is_sensors) or (item.href == '/despacho' and _is_despacho) %} active{% endif %}">
           {{ item.label }}
         </a>
       {% else %}
@@ -382,8 +353,19 @@
 </div>
 
 {% block body %}{% endblock %}
+{% if _is_tarjas or _is_despacho %}
+  </div>
+</div>
+{% endif %}
 
 <script>
+// ── Module switcher ──
+document.querySelectorAll('.nav-module-select').forEach(select => {
+  select.addEventListener('change', () => {
+    if (select.value) window.location.href = select.value;
+  });
+});
+
 // ── Desktop dropdowns ──
 document.querySelectorAll('.nav-link--trigger').forEach(btn => {
   btn.addEventListener('click', e => {

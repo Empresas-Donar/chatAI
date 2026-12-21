@@ -67,7 +67,7 @@ def _import_has_valid_traces():
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         "chat_controller",
-        Path(__file__).parent.parent / "backend" / "controllers" / "chat_controller.py",
+        Path(__file__).parent.parent / "backend" / "controllers" / "chat" / "chat_controller.py",
     )
     module = importlib.util.module_from_spec(spec)
     # Avoid executing the module-level code that triggers DB/API calls

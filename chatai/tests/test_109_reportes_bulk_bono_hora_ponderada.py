@@ -22,8 +22,8 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.reports_controller as rc
-import controllers.tarjas_controller as tc
+import controllers.tarjas.reports_controller as rc
+import controllers.tarjas.tarjas_controller as tc
 
 FECHA_INICIO = "2026-01-01"
 FECHA_TERMINO = "2026-12-31"

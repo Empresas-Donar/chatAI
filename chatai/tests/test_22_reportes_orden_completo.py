@@ -18,10 +18,10 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 REPORTS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "reports_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "reports_controller.py"
 )
 TARJAS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "tarjas_controller.py"
 )
 
 MENU_ORDER_CONTRATISTAS = [

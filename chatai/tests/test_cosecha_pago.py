@@ -9,7 +9,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=F
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 
 from db import get_connection  # noqa: E402
-from controllers.purchase_orders_controller import cosecha_odoo_lines  # noqa: E402
+from controllers.tarjas.purchase_orders_controller import cosecha_odoo_lines  # noqa: E402
 from tarjas_empresa import total_empresa  # noqa: E402
 from services.cosecha_pago import calendar_counts, payable  # noqa: E402
 from services.cosecha_rendimiento import amount_due, fold, query_detalle  # noqa: E402
@@ -57,7 +57,7 @@ def test_talagante_has_no_harvest_pay():
 
 
 def test_tarjas_legal_name_pays_the_isla_app_and_exports():
-    from controllers.purchase_orders_controller import (
+    from controllers.tarjas.purchase_orders_controller import (
         cosecha_odoo_lines,
         group_odoo_export_rows,
     )
@@ -232,7 +232,7 @@ def test_harvest_odoo_line_uses_cosecha_manual_and_cuartel_center():
 
 
 def test_cosecha_odoo_line_adds_the_contractor_rate():
-    from controllers.purchase_orders_controller import _apply_cosecha_adicional
+    from controllers.tarjas.purchase_orders_controller import _apply_cosecha_adicional
 
     lines = [
         {"qty": 1, "al_dia": False, "total_trabajado": 173_599},
@@ -250,7 +250,7 @@ def test_cosecha_odoo_line_adds_the_contractor_rate():
 
 
 def test_cosecha_detalle_adds_the_contractor_rate():
-    import controllers.tarjas_controller as tc
+    import controllers.tarjas.tarjas_controller as tc
 
     resumen = []
     tc._add_cosecha_into_tipo(resumen, "trato", 1_005_500, 35)
@@ -271,7 +271,7 @@ def test_bulk_reportes_include_the_same_harvest_as_the_web():
 
     General, por persona and resumen persona stay on the worker amount.
     """
-    import controllers.tarjas_controller as tc
+    import controllers.tarjas.tarjas_controller as tc
     from tarjas_empresa import annotate_detalle_resumen
 
     fi, ft = "2026-10-26", "2026-10-27"
@@ -619,7 +619,7 @@ def test_jornadas_counts_harvest_days_by_legal_or_short_name():
     The bar sends the legal name. The scan may store only the short name.
     November 2026 for Servicios Los Molinos Spa has harvest days and no tarjas.
     """
-    from controllers.tarjas_controller import _jornadas_trabajador_rows
+    from controllers.tarjas.tarjas_controller import _jornadas_trabajador_rows
     from tarjas_empresa import not_tractorista_sql
 
     conn = get_connection()
@@ -680,8 +680,8 @@ def test_notas_includes_harvest_for_legal_or_short_name():
     """
     import asyncio
 
-    from controllers.purchase_orders_controller import cosecha_odoo_lines
-    from controllers.tarjas_controller import get_tarjas_notas
+    from controllers.tarjas.purchase_orders_controller import cosecha_odoo_lines
+    from controllers.tarjas.tarjas_controller import get_tarjas_notas
     from tarjas_empresa import total_empresa
 
     def load(name):

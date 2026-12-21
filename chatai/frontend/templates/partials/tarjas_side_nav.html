@@ -1,0 +1,90 @@
+{% set _side_path = request.url.path %}
+{% set _odoo_active = _side_path.startswith('/tarjas/odoo') or _side_path == '/tarjas/notas' %}
+{% set _liq_active = _side_path.startswith('/tarjas/liquidaciones') %}
+{% set _alertas_active = _side_path.startswith('/utilidades/alertas') %}
+{% set _contratistas_active = _side_path.startswith('/utilidades/contratistas') %}
+{% set _calendario_active = _side_path.startswith('/tarjas/calendario') %}
+{% set _report_paths = [
+  '/tarjas/reportes',
+  '/tarjas/pdf',
+  '/tarjas/detalle',
+  '/tarjas/contratista',
+  '/tarjas/general',
+  '/tarjas/resumen-persona',
+  '/tarjas/resumen-horas',
+  '/tarjas/jornadas-trabajador',
+  '/tarjas/bono-mensual',
+  '/tarjas/hora-ponderada-9h',
+  '/tarjas/detalle-tractorista',
+  '/tarjas/general-tractorista',
+  '/tarjas/resumen-persona-tractorista',
+  '/tarjas/cosecha/detalle',
+  '/tarjas/cosecha/trazabilidad',
+] %}
+{% set _reports_active = _side_path in _report_paths %}
+
+<p class="side-nav-kicker">Tarjas</p>
+
+<p class="side-nav-label">Cierre</p>
+<a href="/tarjas/dashboard" class="side-nav-link{% if _side_path == '/tarjas/dashboard' %} active{% endif %}">
+  <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
+  <span>Dashboard</span>
+</a>
+<a href="/tarjas/liquidaciones" class="side-nav-link{% if _liq_active %} active{% endif %}">
+  <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></svg>
+  <span>Liquidaciones</span>
+</a>
+
+<p class="side-nav-label">Consulta</p>
+<details class="side-nav-fold side-nav-fold--reports"{% if _reports_active %} open{% endif %}>
+  <summary class="side-nav-summary">
+    <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    <span>Reportes</span>
+  </summary>
+  <a href="/tarjas/reportes" class="side-nav-link{% if _side_path == '/tarjas/reportes' %} active{% endif %}"><span>Catálogo</span></a>
+  <p class="side-nav-sublabel">Contratistas</p>
+  <a href="/tarjas/detalle" class="side-nav-link{% if _side_path == '/tarjas/detalle' %} active{% endif %}"><span>Detalle operacional</span></a>
+  <a href="/tarjas/contratista" class="side-nav-link{% if _side_path == '/tarjas/contratista' %} active{% endif %}"><span>Por persona operacional</span></a>
+  <a href="/tarjas/general" class="side-nav-link{% if _side_path == '/tarjas/general' %} active{% endif %}"><span>General operacional</span></a>
+  <a href="/tarjas/resumen-persona" class="side-nav-link{% if _side_path == '/tarjas/resumen-persona' %} active{% endif %}"><span>Resumen por persona</span></a>
+  <a href="/tarjas/resumen-horas" class="side-nav-link{% if _side_path == '/tarjas/resumen-horas' %} active{% endif %}"><span>Horas extra por persona</span></a>
+  <a href="/tarjas/jornadas-trabajador" class="side-nav-link{% if _side_path == '/tarjas/jornadas-trabajador' %} active{% endif %}"><span>Jornadas por trabajador</span></a>
+  <a href="/tarjas/bono-mensual" class="side-nav-link{% if _side_path == '/tarjas/bono-mensual' %} active{% endif %}"><span>Bonos mensuales</span></a>
+  <a href="/tarjas/hora-ponderada-9h" class="side-nav-link{% if _side_path == '/tarjas/hora-ponderada-9h' %} active{% endif %}"><span>Hora ponderada a 9 horas</span></a>
+  <p class="side-nav-sublabel">Tractoristas</p>
+  <a href="/tarjas/detalle-tractorista" class="side-nav-link{% if _side_path == '/tarjas/detalle-tractorista' %} active{% endif %}"><span>Detalle tractorista</span></a>
+  <a href="/tarjas/general-tractorista" class="side-nav-link{% if _side_path == '/tarjas/general-tractorista' %} active{% endif %}"><span>General tractorista</span></a>
+  <a href="/tarjas/resumen-persona-tractorista" class="side-nav-link{% if _side_path == '/tarjas/resumen-persona-tractorista' %} active{% endif %}"><span>Resumen tractorista</span></a>
+  <p class="side-nav-sublabel">Cosecha</p>
+  <a href="/tarjas/cosecha/detalle" class="side-nav-link{% if _side_path == '/tarjas/cosecha/detalle' %} active{% endif %}"><span>Detalle cosecha</span></a>
+  <a href="/tarjas/cosecha/trazabilidad" class="side-nav-link{% if _side_path == '/tarjas/cosecha/trazabilidad' %} active{% endif %}"><span>Trazabilidad</span></a>
+  <p class="side-nav-sublabel">PDF</p>
+  <a href="/tarjas/pdf" class="side-nav-link{% if _side_path == '/tarjas/pdf' %} active{% endif %}"><span>Reportes PDF</span></a>
+</details>
+<a href="/tarjas/calendario" class="side-nav-link{% if _calendario_active %} active{% endif %}">
+  <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+  <span>Calendario</span>
+</a>
+{% if can_utilities %}
+<a href="/utilidades/contratistas" class="side-nav-link{% if _contratistas_active %} active{% endif %}">
+  <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+  <span>Contratistas</span>
+</a>
+{% endif %}
+{% if can_utilities %}
+<a href="/utilidades/alertas" class="side-nav-link{% if _alertas_active %} active{% endif %}">
+  <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+  <span>Alertas</span>
+</a>
+{% endif %}
+
+<details class="side-nav-fold"{% if _odoo_active %} open{% endif %}>
+  <summary class="side-nav-summary">
+    <svg class="side-nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+    <span>Odoo</span>
+  </summary>
+  <a href="/tarjas/odoo/compra" class="side-nav-link{% if _side_path == '/tarjas/odoo/compra' %} active{% endif %}"><span>Orden de compra</span></a>
+  <a href="/tarjas/odoo/tractorista" class="side-nav-link{% if _side_path == '/tarjas/odoo/tractorista' %} active{% endif %}"><span>Orden de compra tractorista</span></a>
+  <a href="/tarjas/odoo/facturacion" class="side-nav-link{% if _side_path == '/tarjas/odoo/facturacion' %} active{% endif %}"><span>Orden de facturación</span></a>
+  <a href="/tarjas/notas" class="side-nav-link{% if _side_path == '/tarjas/notas' %} active{% endif %}"><span>Nota de crédito</span></a>
+</details>

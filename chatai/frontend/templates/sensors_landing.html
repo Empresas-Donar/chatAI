@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+
+{% block title %}Sensores — Donar{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/hub.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="hub-page hub-page--module">
+  <header class="hub-hero">
+    <p class="hub-kicker"><a href="/">Inicio</a> · Sensores</p>
+    <h1>Sensores</h1>
+    <p class="hub-lead">Inventario de equipos y estado diario en campo.</p>
+  </header>
+
+  <div class="hub-grid hub-grid--two">
+    <a class="hub-card hub-card--sensors" href="/sensors">
+      <span class="hub-card-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+          <rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+        </svg>
+      </span>
+      <h2>Inventario</h2>
+      <p>Estado actual de todos los sensores conectados — Ubibot y Wiseconn.</p>
+      <span class="hub-card-cta">Ver inventario</span>
+    </a>
+    <a class="hub-card hub-card--sensors" href="/sensors/status">
+      <span class="hub-card-icon" aria-hidden="true">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+        </svg>
+      </span>
+      <h2>Estado diario</h2>
+      <p>Lecturas y disponibilidad de los sensores día a día.</p>
+      <span class="hub-card-cta">Ver estado</span>
+    </a>
+  </div>
+</div>
+{% endblock %}

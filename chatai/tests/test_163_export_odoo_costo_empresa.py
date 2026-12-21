@@ -48,7 +48,7 @@ if _db_url and not os.environ.get("DB_HOST"):
 
 from db import get_connection  # noqa: E402
 from tarjas_empresa import total_empresa  # noqa: E402
-import controllers.purchase_orders_controller as poc  # noqa: E402
+import controllers.tarjas.purchase_orders_controller as poc  # noqa: E402
 
 # Concrete case from the original bug report (a week with the $65.290 delta)
 CONTRATISTA = "SERVICIOS AGRICOLAS PLP SPA"

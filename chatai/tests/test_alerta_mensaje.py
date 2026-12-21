@@ -11,10 +11,10 @@ from fastapi import HTTPException
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=True)
 
-from controllers.alertas_controller import _FARM_GROUP_IDS
-from controllers.alertas_controller import _template_text
-from controllers.alertas_controller import _trial_destination
-from controllers.alertas_controller import _render
+from controllers.config.alertas_controller import _FARM_GROUP_IDS
+from controllers.config.alertas_controller import _template_text
+from controllers.config.alertas_controller import _trial_destination
+from controllers.config.alertas_controller import _render
 
 
 def test_render_fills_fecha_and_campo():

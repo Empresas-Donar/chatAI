@@ -14,7 +14,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy app source, shared modules, and BigQuery client used by chat
 COPY chatai/ ./chatai/
 COPY core/ ./core/
-COPY sql/intranet/09_alerta_reporte_contratistas.sql /app/sql/intranet/09_alerta_reporte_contratistas.sql
+COPY sql/intranet/ /app/sql/intranet/
 COPY mcp_server/bigquery_client.py ./mcp_server/bigquery_client.py
 
 RUN mkdir -p /app/uploads

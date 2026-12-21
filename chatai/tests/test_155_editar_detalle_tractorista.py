@@ -9,7 +9,7 @@ from fastapi import HTTPException
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=False)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.tarjas_controller as tc  # noqa: E402
+import controllers.tarjas.tarjas_controller as tc  # noqa: E402
 import psycopg2  # noqa: E402
 
 

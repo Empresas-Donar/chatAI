@@ -152,6 +152,7 @@ async function generate() {
     }
 
     renderHeader(header, contratista, empresa, fecha_inicio, fecha_termino);
+    fillBillCompanies(data.companies, data.company_id);
     renderPivot(data.columns, rows, header);
     document.getElementById('bo-document').style.display = 'block';
     document.getElementById('btn-pdf').disabled = false;
@@ -173,6 +174,8 @@ function renderHeader(header, contratista, empresa, fechaFrom, fechaTo) {
 
   document.getElementById('doc-company').textContent    = empresa;
   document.getElementById('doc-contractor').textContent = contratista;
+  const billTo = document.getElementById('doc-bill-to');
+  if (billTo) billTo.textContent = h.legal_name || 'Sin asignar';
   document.getElementById('doc-date-from').textContent  = formatDisplayDate(fechaFrom);
   document.getElementById('doc-date-to').textContent    = formatDisplayDate(fechaTo);
 
@@ -197,6 +200,43 @@ function renderHeader(header, contratista, empresa, fechaFrom, fechaTo) {
   setPct('doc-pct-comision', h.pct_comision);
   setPct('doc-pct-trato', h.pct_comision_trato);
   setPct('doc-pct-aldia', h.pct_comision_al_dia);
+}
+
+function fillBillCompanies(companies, selected) {
+  const select = document.getElementById('doc-bill-company');
+  if (!select) return;
+  select.innerHTML = (companies || []).map(item => {
+    const id = String(item.company_id);
+    return `<option value="${esc(id)}">${esc(item.nombre)}</option>`;
+  }).join('');
+  if (selected) select.value = String(selected);
+}
+
+async function saveBillCompany() {
+  const select = document.getElementById('doc-bill-company');
+  const contratista = globalVal('fil-contratista');
+  const empresa = globalVal('fil-empresa');
+  if (!select || !select.value || !contratista || !empresa) return;
+  const chosen = (select.options[select.selectedIndex] || {}).textContent || '';
+  const billTo = document.getElementById('doc-bill-to');
+  if (billTo) billTo.textContent = chosen || 'Sin asignar';
+  try {
+    const res = await fetch('/api/odoo/facturacion/empresa', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contratista,
+        empresa,
+        company_id: Number(select.value),
+      }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo guardar la empresa');
+    }
+  } catch (err) {
+    showError(err.message);
+  }
 }
 
 // ── Render pivot table ─────────────────────────────────────────────────
@@ -370,8 +410,12 @@ document.getElementById('btn-pdf').addEventListener('click', () => {
   const fecha_termino= globalVal('fil-to');
   if (!contratista || !empresa || !fecha_inicio || !fecha_termino) return;
   const params = new URLSearchParams({ contratista, empresa, fecha_inicio, fecha_termino });
+  const company = document.getElementById('doc-bill-company');
+  if (company && company.value) params.set('company_id', company.value);
   window.open('/api/odoo/facturacion/pdf?' + params, '_blank');
 });
+
+document.getElementById('doc-bill-company').addEventListener('change', saveBillCompany);
 
 // ── Init ──────────────────────────────────────────────────────────────
 initDates();

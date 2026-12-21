@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+
+{% block title %}Liquidación — Donar{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/liquidaciones.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container" data-liquidation-id="{{ liquidation_id }}">
+  <div class="page-header">
+    <div>
+      <p class="liq-kicker"><a href="/tarjas/liquidaciones">Liquidaciones</a></p>
+      <h1 id="liq-title">Liquidación</h1>
+      <p id="liq-lead">Por campo. Primero aprueba el jefe de campo. Después el jefe general.</p>
+    </div>
+  </div>
+
+  <p class="err-text" id="liq-error" hidden></p>
+  <p class="liq-update-banner" id="liq-update-banner" hidden></p>
+  <p class="liq-status" id="liq-status">Cargando…</p>
+
+  <div id="liq-detail-card" hidden></div>
+</div>
+
+<div id="liq-confirm" class="liq-modal" hidden role="dialog" aria-modal="true" aria-labelledby="liq-confirm-title">
+  <div class="liq-modal-card">
+    <h2 id="liq-confirm-title">Así llega el mensaje</h2>
+    <p id="liq-confirm-where">Cargando el mensaje…</p>
+    <div class="liq-preview" id="liq-preview" hidden>
+      <div class="liq-preview-picks" id="liq-preview-picks" hidden></div>
+      <p class="liq-preview-kicker">WhatsApp</p>
+      <label class="liq-preview-edit">
+        Mensaje
+        <textarea id="liq-preview-edit" rows="3" maxlength="500"></textarea>
+      </label>
+      <p class="liq-preview-hint">Puedes editar este mensaje antes de enviarlo. El PDF llega después.</p>
+      <div class="liq-preview-bubble" id="liq-preview-message"></div>
+      <a class="liq-preview-pdf" id="liq-preview-pdf" href="#" target="_blank" rel="noopener">
+        <strong id="liq-preview-filename"></strong>
+        <span>PDF que llega después del texto</span>
+      </a>
+      <iframe class="liq-preview-frame" id="liq-preview-frame" title="PDF de la liquidación"></iframe>
+    </div>
+    <label class="liq-modal-phone">
+      Tu WhatsApp
+      <input id="liq-confirm-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="56912345678" maxlength="22" />
+      <span class="liq-modal-phone-hint">Celular chileno. La prueba llega a tu teléfono y queda registrada en la liquidación.</span>
+      <span class="liq-modal-phone-error" id="liq-confirm-phone-error" hidden></span>
+    </label>
+    <p class="liq-modal-warn">Esto escribe en WhatsApp. Revisa el mensaje antes de continuar.</p>
+    <div class="liq-modal-actions">
+      <p class="liq-modal-send-error" id="liq-confirm-send-error" hidden></p>
+      <button type="button" class="btn btn-secondary" id="liq-confirm-cancel">Cancelar</button>
+      <button type="button" class="btn btn-secondary" id="liq-confirm-trial">Enviar prueba</button>
+      <button type="button" class="btn btn-danger" id="liq-confirm-ok">Enviar al campo</button>
+    </div>
+    <div class="liq-send-state" id="liq-send-state" hidden aria-live="polite">
+      <div class="spinner" id="liq-send-spinner" aria-hidden="true"></div>
+      <p id="liq-send-state-text">Enviando mensaje…</p>
+    </div>
+  </div>
+</div>
+
+<div id="liq-orders" class="liq-side" hidden>
+  <div class="liq-side-backdrop" id="liq-orders-backdrop"></div>
+  <aside class="liq-side-panel" role="dialog" aria-modal="true" aria-labelledby="liq-orders-title">
+    <div class="liq-side-head">
+      <div>
+        <p class="liq-kicker" id="liq-orders-farm"></p>
+        <h2 id="liq-orders-title">Órdenes</h2>
+        <p id="liq-orders-period"></p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="liq-orders-close">Cerrar</button>
+    </div>
+    <div class="liq-side-actions">
+      <button type="button" class="btn btn-secondary" id="liq-orders-billing">Orden de facturación</button>
+      <button type="button" class="btn btn-secondary" id="liq-orders-purchase">Orden de compra</button>
+      <button type="button" class="btn btn-primary" id="liq-orders-odoo">Descarga Odoo</button>
+    </div>
+    <div class="liq-orders-bill" id="liq-orders-bill" hidden>
+      <label>
+        Empresa Donar
+        <select id="liq-orders-company"></select>
+      </label>
+      <p id="liq-orders-bill-hint">Elige la empresa Donar. El PDF se actualiza y queda guardado para este campo.</p>
+    </div>
+    <div class="liq-side-preview">
+      <div class="liq-side-preview-bar">
+        <strong id="liq-orders-doc">Vista previa</strong>
+        <button type="button" class="btn btn-secondary btn-sm" id="liq-orders-download">Descargar PDF</button>
+      </div>
+      <p class="liq-status" id="liq-orders-status">Cargando el PDF…</p>
+      <iframe class="liq-side-frame" id="liq-orders-frame" title="Vista previa del PDF"></iframe>
+    </div>
+  </aside>
+</div>
+
+<div id="liq-odoo" class="liq-modal" hidden role="dialog" aria-modal="true" aria-labelledby="liq-odoo-title">
+  <div class="liq-modal-card liq-odoo-card">
+    <h2 id="liq-odoo-title">Descarga Odoo</h2>
+    <p id="liq-odoo-where">Revisando si el archivo está completo…</p>
+    <p class="liq-odoo-ok" id="liq-odoo-ok" hidden>Todo bien. El archivo se puede descargar.</p>
+    <p class="liq-odoo-warn" id="liq-odoo-warn" hidden></p>
+    <p class="err-text" id="liq-odoo-error" hidden></p>
+    <div class="liq-odoo-table-wrap" id="liq-odoo-table-wrap" hidden>
+      <table class="liq-odoo-table">
+        <thead>
+          <tr>
+            <th>Producto</th>
+            <th>Cantidad</th>
+            <th>Distribución</th>
+            <th>Precio</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody id="liq-odoo-body"></tbody>
+      </table>
+    </div>
+    <div class="liq-modal-actions">
+      <button type="button" class="btn btn-secondary" id="liq-odoo-cancel">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="liq-odoo-download" disabled>Descargar Excel</button>
+    </div>
+  </div>
+</div>
+
+<div id="liq-delete" class="liq-modal" hidden role="dialog" aria-modal="true" aria-labelledby="liq-delete-title">
+  <div class="liq-modal-card">
+    <h2 id="liq-delete-title">Vas a eliminar esta liquidación</h2>
+    <p id="liq-delete-where"></p>
+    <p class="liq-modal-warn">Se borra el seguimiento de esa semana. Esta acción no se puede deshacer.</p>
+    <div class="liq-modal-actions">
+      <button type="button" class="btn btn-secondary" id="liq-delete-cancel">Cancelar</button>
+      <button type="button" class="btn btn-danger" id="liq-delete-ok">Eliminar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/liquidaciones.js?v={{ static_v }}"></script>
+<script>Liquidaciones.detailPage();</script>
+{% endblock %}

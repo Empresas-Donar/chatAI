@@ -3,88 +3,106 @@
 {% block title %}Contratistas — Donar{% endblock %}
 {% block gf_attrs %}data-skip-auto-report{% endblock %}
 
+{% block head_extra %}
+<link rel="stylesheet" href="/static/contratistas.css?v={{ static_v }}" />
+{% endblock %}
+
 {% block body %}
-<div class="container">
-  <div class="page-header">
-    <h1>Contratistas</h1>
-    <p>Catálogo maestro de la intranet. Las apps conservan su nombre. El enlace es opcional: borrar aquí deja esa columna vacía y no borra la fila de la app.</p>
+<div class="container ct-page">
+  <div class="page-header ct-header">
+    <div>
+      <h1>Contratistas</h1>
+      <p>Catálogo maestro. En cada campo se indica si el contratista factura a Donar Uno o a Donar Dos.</p>
+    </div>
+    <button type="button" class="btn btn-primary" id="ct-new">Nuevo contratista</button>
   </div>
 
-  <form id="ct-form" class="filter-bar">
-    <div>
-      <label for="ct-nombre">Nombre</label>
-      <input id="ct-nombre" maxlength="200" required />
+  <div class="ct-toolbar">
+    <label class="ct-search">
+      <span>Buscar</span>
+      <input id="ct-search" type="search" placeholder="Nombre, nombre corto o RUT" autocomplete="off" />
+    </label>
+    <div class="ct-filters" role="tablist" aria-label="Filtrar contratistas">
+      <button type="button" class="ct-filter is-active" data-filter="all">Todos</button>
+      <button type="button" class="ct-filter" data-filter="active">Con actividad</button>
+      <button type="button" class="ct-filter" data-filter="quiet">Sin actividad</button>
     </div>
-    <div>
-      <label for="ct-corto">Nombre corto</label>
-      <input id="ct-corto" maxlength="80" />
-    </div>
-    <div>
-      <label for="ct-rut">RUT</label>
-      <input id="ct-rut" maxlength="20" />
-    </div>
-    <div>
-      <label for="ct-activo">Activo</label>
-      <select id="ct-activo">
-        <option value="1" selected>Sí</option>
-        <option value="0">No</option>
-      </select>
-    </div>
-    <button type="submit" class="btn btn-primary" id="ct-save">Agregar</button>
-    <button type="button" class="btn btn-secondary" id="ct-cancel" hidden>Cancelar</button>
-  </form>
-  <p class="err-text" id="ct-error" hidden></p>
+  </div>
 
-  <p id="ct-empty" style="padding:16px;margin:0">Cargando…</p>
+  <p class="err-text" id="ct-page-error" hidden></p>
+  <p id="ct-empty">Cargando…</p>
 
-  <div class="table-card ct-card ct-card--active" id="ct-active-card" hidden>
+  <div class="table-card ct-card" id="ct-card" hidden>
     <div class="table-header">
-      <span>Con actividad el último mes</span>
-      <span class="count" id="ct-active-count"></span>
+      <span id="ct-card-title">Contratistas</span>
+      <span class="count" id="ct-count"></span>
     </div>
     <table class="tbl">
       <thead>
         <tr>
-          <th>Nombre</th>
-          <th>Nombre corto</th>
-          <th>RUT</th>
-          <th>Activo</th>
+          <th>Contratista</th>
+          <th>Facturar a</th>
+          <th>Estado</th>
           <th class="num">Tarjas</th>
           <th class="num">Cosecha</th>
           <th></th>
         </tr>
       </thead>
-      <tbody id="ct-active-body"></tbody>
-    </table>
-  </div>
-
-  <div class="table-card ct-card ct-card--quiet" id="ct-quiet-card" hidden>
-    <div class="table-header">
-      <span>Sin actividad el último mes</span>
-      <span class="count" id="ct-quiet-count"></span>
-    </div>
-    <table class="tbl">
-      <thead>
-        <tr>
-          <th>Nombre</th>
-          <th>Nombre corto</th>
-          <th>RUT</th>
-          <th>Activo</th>
-          <th class="num">Tarjas</th>
-          <th class="num">Cosecha</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="ct-quiet-body"></tbody>
+      <tbody id="ct-body"></tbody>
     </table>
   </div>
 </div>
-<style>
-.ct-card { margin-top: 20px; }
-.ct-card--active { border-left: 4px solid var(--terra); }
-.ct-card--quiet { border-left: 4px solid var(--border-mid); }
-.ct-card--quiet .table-header { background: var(--bg-warm); }
-.ct-card--quiet .table-header span { color: var(--text-muted); }
-</style>
+
+<div id="ct-side" class="ct-side" hidden>
+  <div class="ct-side-backdrop" id="ct-side-backdrop"></div>
+  <aside class="ct-side-panel" role="dialog" aria-modal="true" aria-labelledby="ct-side-title">
+    <div class="ct-side-head">
+      <div>
+        <p class="ct-side-kicker" id="ct-side-kicker">Catálogo</p>
+        <h2 id="ct-side-title">Nuevo contratista</h2>
+        <p id="ct-side-lead">Completa la ficha y a qué empresa Donar factura en cada campo.</p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" id="ct-side-close">Cerrar</button>
+    </div>
+    <form id="ct-form" class="ct-side-form">
+      <label>
+        Nombre
+        <input id="ct-nombre" maxlength="200" required />
+      </label>
+      <div class="ct-side-grid">
+        <label>
+          Nombre corto
+          <input id="ct-corto" maxlength="80" />
+        </label>
+        <label>
+          RUT
+          <input id="ct-rut" maxlength="20" />
+        </label>
+      </div>
+      <label>
+        Activo
+        <select id="ct-activo">
+          <option value="1" selected>Sí</option>
+          <option value="0">No</option>
+        </select>
+      </label>
+
+      <div class="ct-side-section">
+        <h3>Facturar a</h3>
+        <p>Un mismo contratista puede facturar a Donar Uno en un campo y a Donar Dos en otro.</p>
+        <div class="ct-empresas" id="ct-empresas"></div>
+      </div>
+
+      <p class="err-text" id="ct-error" hidden></p>
+
+      <div class="ct-side-actions">
+        <button type="button" class="btn btn-danger" id="ct-delete" hidden>Borrar</button>
+        <span class="ct-side-spacer"></span>
+        <button type="button" class="btn btn-secondary" id="ct-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="ct-save">Guardar</button>
+      </div>
+    </form>
+  </aside>
+</div>
 <script src="/static/contratistas.js?v={{ static_v }}"></script>
 {% endblock %}

@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 CONTROLLER_PATH = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "despacho_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "despacho" / "despacho_controller.py"
 )
 
 

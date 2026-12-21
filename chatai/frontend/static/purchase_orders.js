@@ -83,7 +83,8 @@ async function generate() {
       const body = await res.json().catch(() => ({ detail: res.statusText }));
       throw new Error(body.detail || res.statusText);
     }
-    const { header, rows, cosecha } = await res.json();
+    const data = await res.json();
+    const { header, rows, cosecha } = data;
     const cosechaLines = cosecha?.lines || [];
 
     if ((!header || !rows.length) && !cosechaLines.length) {
@@ -92,6 +93,7 @@ async function generate() {
     }
 
     renderDocument(header, rows, cosecha);
+    fillBillCompanies(data.companies || header?.companies, data.company_id || header?.company_id);
     if (typeof syncFiltersToURL === 'function') syncFiltersToURL(FILTER_IDS);
   } catch (err) {
     showError('Error al generar: ' + err.message);
@@ -110,8 +112,12 @@ document.getElementById('btn-generate').addEventListener('click', () => {
 function renderDocument(h, rows, cosecha) {
   const cosechaTotal = Number(cosecha?.total_empresa ?? cosecha?.total) || 0;
   const pagar = (Number(h.total) || 0) + cosechaTotal;
-  document.getElementById('doc-company').textContent    = h.company;
+  document.getElementById('doc-company').textContent    = h.legal_name || h.company;
+  const farm = document.getElementById('doc-farm');
+  if (farm) farm.textContent = h.company || '';
   document.getElementById('doc-contractor').textContent = h.contractor;
+  const billTo = document.getElementById('doc-bill-to');
+  if (billTo) billTo.textContent = h.legal_name || 'Sin asignar';
   document.getElementById('doc-week').textContent =
     `Semana desde ${fmtDate(h.date_from)} al ${fmtDate(h.date_to)}`;
   document.getElementById('doc-date-from').textContent = fmtDate(h.date_from);
@@ -456,10 +462,54 @@ document.getElementById('btn-odoo-export').addEventListener('click', () => {
   openCCModal();
 });
 
+function fillBillCompanies(companies, selected) {
+  const select = document.getElementById('doc-bill-company');
+  if (!select) return;
+  select.innerHTML = (companies || []).map(item => {
+    const id = String(item.company_id);
+    return `<option value="${esc(id)}">${esc(item.nombre)}</option>`;
+  }).join('');
+  if (selected) select.value = String(selected);
+}
+
+async function saveBillCompany() {
+  const select = document.getElementById('doc-bill-company');
+  const contratista = globalVal('fil-contratista');
+  const empresa = globalVal('fil-empresa');
+  if (!select || !select.value || !contratista || !empresa) return;
+  const chosen = (select.options[select.selectedIndex] || {}).textContent || '';
+  const company = document.getElementById('doc-company');
+  if (company) company.textContent = chosen;
+  const billTo = document.getElementById('doc-bill-to');
+  if (billTo) billTo.textContent = chosen || 'Sin asignar';
+  try {
+    const res = await fetch('/api/odoo/facturacion/empresa', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contratista,
+        empresa,
+        company_id: Number(select.value),
+      }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(typeof data.detail === 'string' ? data.detail : 'No se pudo guardar la empresa');
+    }
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
 document.getElementById('btn-print-pdf').addEventListener('click', () => {
   if (!_lastParams) return;
-  window.open('/api/purchase-orders/print-pdf?' + _lastParams, '_blank');
+  const params = new URLSearchParams(_lastParams);
+  const company = document.getElementById('doc-bill-company');
+  if (company && company.value) params.set('company_id', company.value);
+  window.open('/api/purchase-orders/print-pdf?' + params, '_blank');
 });
+
+document.getElementById('doc-bill-company').addEventListener('change', saveBillCompany);
 
 // ── URL filter sync ───────────────────────────────────────────────────────
 const FILTER_IDS = ['fil-from', 'fil-to', 'fil-contratista', 'fil-empresa'];

@@ -7,7 +7,7 @@ Verifies:
 3. The view only contains rows where tipo_pago = 'Tractorista'.
 4. The endpoint GET /api/tarjas/tractorista/odoo-export exists in the controller.
 5. The endpoint GET /api/tarjas/tractorista/filters exists in the controller.
-6. The nav includes the Orden de compra tractorista link.
+6. The Tarjas catalog includes the Orden de compra tractorista link.
 
 Run locally:
     cd /path/to/ChatAI
@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 TARJAS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "tarjas_controller.py"
 )
 SQL_VIEW = (
     Path(__file__).parent.parent.parent / "sql" / "tarjas" / "08_views_odoo_tractorista.sql"
@@ -208,13 +208,15 @@ def test_50_export_endpoint_excludes_unmapped_rows():
 
 
 def test_50_nav_includes_tractorista_link():
-    """Regression: base.html nav must include the Orden de compra tractorista link."""
-    src = _base_html()
-    assert "/odoo/tarjas-tractorista" in src, (
-        "base.html nav must include /odoo/tarjas-tractorista link"
+    """Regression: the Tarjas catalog must include the Orden de compra tractorista link."""
+    landing = (
+        Path(__file__).parent.parent / "frontend" / "templates" / "tarjas_landing.html"
+    ).read_text(encoding="utf-8")
+    assert "/odoo/tarjas-tractorista" in landing, (
+        "tarjas_landing.html must include /odoo/tarjas-tractorista link"
     )
-    assert "Orden de compra tractorista" in src, (
-        "base.html nav must include 'Orden de compra tractorista' label"
+    assert "Orden de compra tractorista" in landing, (
+        "tarjas_landing.html must include 'Orden de compra tractorista' label"
     )
 
 

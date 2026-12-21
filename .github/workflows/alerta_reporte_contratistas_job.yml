@@ -11,7 +11,7 @@ on:
       - "chatai/backend/services/contractor_report_pdf.py"
       - "chatai/backend/services/contractor_report_store.py"
       - "chatai/backend/services/contractor_report_whapi.py"
-      - "chatai/backend/controllers/tarjas_controller.py"
+      - "chatai/backend/controllers/tarjas/tarjas_controller.py"
       - "chatai/backend/tarjas_empresa.py"
       - "sql/intranet/09_alerta_reporte_contratistas.sql"
       - ".github/workflows/alerta_reporte_contratistas_job.yml"

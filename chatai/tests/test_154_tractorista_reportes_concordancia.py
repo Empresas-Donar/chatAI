@@ -14,8 +14,8 @@ from dotenv import load_dotenv
 
 load_dotenv(os.path.join(os.path.dirname(__file__), "..", ".env"), interpolate=False)
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
-import controllers.reports_controller as rc  # noqa: E402
-import controllers.tarjas_controller as tc  # noqa: E402
+import controllers.tarjas.reports_controller as rc  # noqa: E402
+import controllers.tarjas.tarjas_controller as tc  # noqa: E402
 
 AUG_INICIO = "2026-08-01"
 AUG_TERMINO = "2026-09-01"

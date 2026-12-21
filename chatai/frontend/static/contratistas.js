@@ -2,15 +2,28 @@
 
 const form = document.getElementById('ct-form');
 const empty = document.getElementById('ct-empty');
+const pageError = document.getElementById('ct-page-error');
 const errorEl = document.getElementById('ct-error');
 const saveBtn = document.getElementById('ct-save');
 const cancelBtn = document.getElementById('ct-cancel');
-const activeCard = document.getElementById('ct-active-card');
-const quietCard = document.getElementById('ct-quiet-card');
-const activeBody = document.getElementById('ct-active-body');
-const quietBody = document.getElementById('ct-quiet-body');
+const deleteBtn = document.getElementById('ct-delete');
+const newBtn = document.getElementById('ct-new');
+const card = document.getElementById('ct-card');
+const body = document.getElementById('ct-body');
+const countEl = document.getElementById('ct-count');
+const cardTitle = document.getElementById('ct-card-title');
+const empresasBox = document.getElementById('ct-empresas');
+const searchInput = document.getElementById('ct-search');
+const side = document.getElementById('ct-side');
+const sideTitle = document.getElementById('ct-side-title');
+const sideLead = document.getElementById('ct-side-lead');
 
 let editingId = null;
+let campos = [];
+let empresasDonar = [];
+let contractors = [];
+let activityFrom = '';
+let filter = 'all';
 
 function esc(value) {
   return String(value ?? '')
@@ -18,9 +31,45 @@ function esc(value) {
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function showError(message) {
-  errorEl.textContent = message || '';
-  errorEl.hidden = !message;
+function showError(el, message) {
+  el.textContent = message || '';
+  el.hidden = !message;
+}
+
+function companyName(companyId) {
+  const found = empresasDonar.find(item => Number(item.company_id) === Number(companyId));
+  return found ? found.nombre : '';
+}
+
+function shortCompany(name) {
+  const text = String(name || '');
+  if (text.includes('Uno')) return 'Donar Uno';
+  if (text.includes('Dos')) return 'Donar Dos';
+  return text || 'Sin asignar';
+}
+
+function companyOptions(selected) {
+  const current = selected == null ? '' : String(selected);
+  return ['<option value="">Sin asignar</option>']
+    .concat(empresasDonar.map(item => {
+      const id = String(item.company_id);
+      return `<option value="${esc(id)}"${id === current ? ' selected' : ''}>${esc(item.nombre)}</option>`;
+    }))
+    .join('');
+}
+
+function renderEmpresas(saved) {
+  const byCampo = {};
+  (saved || []).forEach(item => {
+    byCampo[String(item.id_campo)] = item.company_id;
+  });
+  empresasBox.innerHTML = campos.map(campo => {
+    const selected = byCampo[campo.id_campo] ?? campo.company_id_default ?? '';
+    return `<label>
+      Facturar en ${esc(campo.nombre)}
+      <select data-campo="${esc(campo.id_campo)}">${companyOptions(selected)}</select>
+    </label>`;
+  }).join('');
 }
 
 function payload() {
@@ -29,16 +78,47 @@ function payload() {
     nombre_corto: document.getElementById('ct-corto').value,
     rut: document.getElementById('ct-rut').value,
     activo: document.getElementById('ct-activo').value === '1',
+    empresas: [...empresasBox.querySelectorAll('select[data-campo]')].map(select => ({
+      id_campo: select.dataset.campo,
+      company_id: select.value ? Number(select.value) : null,
+    })),
   };
+}
+
+function billItems(row) {
+  const saved = row.empresas || [];
+  if (saved.length) {
+    return saved.map(item => ({
+      campo: item.campo,
+      empresa: item.empresa,
+      fallback: false,
+    }));
+  }
+  return campos.map(campo => ({
+    campo: campo.nombre,
+    empresa: companyName(campo.company_id_default),
+    fallback: true,
+  }));
+}
+
+function billHtml(row) {
+  const items = billItems(row);
+  if (!items.length) return '<span class="ct-chip is-default">Sin asignar</span>';
+  return `<div class="ct-chips">${items.map(item => `
+    <span class="ct-chip${item.fallback ? ' is-default' : ''}" title="${item.fallback ? 'Predeterminado del campo' : 'Asignado en la ficha'}">
+      ${esc(item.campo)} · ${esc(shortCompany(item.empresa))}
+    </span>
+  `).join('')}</div>`;
 }
 
 function resetForm() {
   editingId = null;
   form.reset();
   document.getElementById('ct-activo').value = '1';
-  saveBtn.textContent = 'Agregar';
-  cancelBtn.hidden = true;
-  showError('');
+  renderEmpresas([]);
+  saveBtn.textContent = 'Guardar';
+  deleteBtn.hidden = true;
+  showError(errorEl, '');
 }
 
 function fillForm(row) {
@@ -47,61 +127,97 @@ function fillForm(row) {
   document.getElementById('ct-corto').value = row.nombre_corto || '';
   document.getElementById('ct-rut').value = row.rut || '';
   document.getElementById('ct-activo').value = row.activo ? '1' : '0';
+  renderEmpresas(row.empresas || []);
   saveBtn.textContent = 'Guardar';
-  cancelBtn.hidden = false;
-  showError('');
+  deleteBtn.hidden = false;
+  showError(errorEl, '');
+}
+
+function openPanel(row) {
+  if (row) {
+    fillForm(row);
+    sideTitle.textContent = row.nombre;
+    sideLead.textContent = 'Edita la ficha y a qué empresa Donar factura en cada campo.';
+  } else {
+    resetForm();
+    sideTitle.textContent = 'Nuevo contratista';
+    sideLead.textContent = 'Completa la ficha y a qué empresa Donar factura en cada campo.';
+  }
+  side.hidden = false;
+  document.body.style.overflow = 'hidden';
   document.getElementById('ct-nombre').focus();
+  markOpenRow();
+}
+
+function closePanel() {
+  side.hidden = true;
+  document.body.style.overflow = '';
+  resetForm();
+  markOpenRow();
+}
+
+function markOpenRow() {
+  body.querySelectorAll('tr').forEach(tr => {
+    tr.classList.toggle('is-open', Boolean(editingId) && tr.dataset.id === editingId);
+  });
+}
+
+function matchesSearch(row, query) {
+  if (!query) return true;
+  const haystack = [row.nombre, row.nombre_corto, row.rut]
+    .map(value => String(value || '').toLowerCase())
+    .join(' ');
+  return haystack.includes(query);
+}
+
+function visibleRows() {
+  const query = searchInput.value.trim().toLowerCase();
+  return contractors.filter(row => {
+    if (filter === 'active' && !row.con_actividad) return false;
+    if (filter === 'quiet' && row.con_actividad) return false;
+    return matchesSearch(row, query);
+  });
 }
 
 function rowHtml(row) {
-  return `<tr>
-    <td>${esc(row.nombre)}</td>
-    <td>${esc(row.nombre_corto || '—')}</td>
-    <td>${esc(row.rut || '—')}</td>
-    <td>${row.activo ? 'Sí' : 'No'}</td>
+  const meta = [row.nombre_corto, row.rut].filter(Boolean).join(' · ') || 'Sin nombre corto ni RUT';
+  return `<tr data-id="${esc(row.id_intranet)}">
+    <td>
+      <div class="ct-name">
+        <strong>${esc(row.nombre)}</strong>
+        <span>${esc(meta)}</span>
+      </div>
+    </td>
+    <td>${billHtml(row)}</td>
+    <td><span class="ct-status ${row.activo ? 'is-on' : 'is-off'}">${row.activo ? 'Activo' : 'Inactivo'}</span></td>
     <td class="num">${row.enlaces_tarjas}</td>
     <td class="num">${row.enlaces_cosecha}</td>
-    <td>
+    <td class="ct-row-actions">
       <button type="button" class="btn btn-secondary btn-sm" data-edit="${esc(row.id_intranet)}">Editar</button>
-      <button type="button" class="btn btn-danger btn-sm" data-delete="${esc(row.id_intranet)}">Borrar</button>
     </td>
   </tr>`;
 }
 
-function fillSection(card, tbody, countEl, rows, label) {
+function render() {
+  const rows = visibleRows();
+  const titles = {
+    all: 'Contratistas',
+    active: 'Con actividad el último mes',
+    quiet: 'Sin actividad el último mes',
+  };
+  cardTitle.textContent = titles[filter];
+  empty.hidden = contractors.length > 0 && rows.length > 0;
+  if (!contractors.length) {
+    empty.textContent = 'Todavía no hay contratistas en el maestro.';
+  } else if (!rows.length) {
+    empty.textContent = 'Ningún contratista coincide con la búsqueda.';
+  }
   card.hidden = rows.length === 0;
-  countEl.textContent = label;
-  tbody.innerHTML = rows.map(rowHtml).join('');
-}
-
-function render(rows, desde) {
-  const activos = rows.filter(row => row.con_actividad);
-  const sin = rows.filter(row => !row.con_actividad);
-  empty.hidden = rows.length > 0;
-  empty.textContent = 'Todavía no hay contratistas en el maestro.';
-  fillSection(
-    activeCard,
-    activeBody,
-    document.getElementById('ct-active-count'),
-    activos,
-    desde ? `${activos.length} · desde el ${desde}` : String(activos.length),
-  );
-  fillSection(
-    quietCard,
-    quietBody,
-    document.getElementById('ct-quiet-count'),
-    sin,
-    String(sin.length),
-  );
-  document.querySelectorAll('#ct-active-body [data-edit], #ct-quiet-body [data-edit]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const row = rows.find(item => item.id_intranet === btn.dataset.edit);
-      if (row) fillForm(row);
-    });
-  });
-  document.querySelectorAll('#ct-active-body [data-delete], #ct-quiet-body [data-delete]').forEach(btn => {
-    btn.addEventListener('click', () => remove(btn.dataset.delete));
-  });
+  countEl.textContent = activityFrom && filter !== 'quiet'
+    ? `${rows.length} · actividad desde el ${activityFrom}`
+    : String(rows.length);
+  body.innerHTML = rows.map(rowHtml).join('');
+  markOpenRow();
 }
 
 async function load() {
@@ -109,33 +225,42 @@ async function load() {
   if (res.status === 403) {
     empty.hidden = false;
     empty.textContent = 'Solo un administrador puede ver este catálogo.';
+    card.hidden = true;
     return;
   }
   if (!res.ok) {
     empty.hidden = false;
     empty.textContent = 'No se pudo cargar el catálogo.';
+    card.hidden = true;
     return;
   }
   const data = await res.json();
-  render(data.contratistas || [], data.actividad_desde);
+  campos = data.campos || [];
+  empresasDonar = data.empresas_donar || [];
+  contractors = data.contratistas || [];
+  activityFrom = data.actividad_desde || '';
+  if (!side.hidden && !editingId) renderEmpresas([]);
+  render();
 }
 
 async function remove(id) {
-  if (!window.confirm('¿Borrar este contratista del maestro? La fila de la app queda, y el enlace pasa a vacío.')) return;
-  showError('');
+  const row = contractors.find(item => item.id_intranet === id);
+  const name = row ? row.nombre : 'este contratista';
+  if (!window.confirm(`¿Borrar ${name} del maestro? La fila de la app queda, y el enlace pasa a vacío.`)) return;
+  showError(errorEl, '');
   const res = await fetch('/api/contratistas/' + encodeURIComponent(id), { method: 'DELETE' });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    showError(data.detail || 'No se pudo borrar.');
+    showError(errorEl, data.detail || 'No se pudo borrar.');
     return;
   }
-  if (editingId === id) resetForm();
+  closePanel();
   await load();
 }
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  showError('');
+  showError(errorEl, '');
   saveBtn.disabled = true;
   const creating = !editingId;
   const url = creating ? '/api/contratistas' : '/api/contratistas/' + encodeURIComponent(editingId);
@@ -147,15 +272,44 @@ form.addEventListener('submit', async event => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      showError(data.detail || 'No se pudo guardar.');
+      showError(errorEl, data.detail || 'No se pudo guardar.');
       return;
     }
-    resetForm();
+    closePanel();
     await load();
   } finally {
     saveBtn.disabled = false;
   }
 });
 
-cancelBtn.addEventListener('click', resetForm);
+newBtn.addEventListener('click', () => openPanel(null));
+cancelBtn.addEventListener('click', closePanel);
+document.getElementById('ct-side-close').addEventListener('click', closePanel);
+document.getElementById('ct-side-backdrop').addEventListener('click', closePanel);
+deleteBtn.addEventListener('click', () => {
+  if (editingId) remove(editingId);
+});
+searchInput.addEventListener('input', render);
+document.querySelectorAll('.ct-filter').forEach(btn => {
+  btn.addEventListener('click', () => {
+    filter = btn.dataset.filter;
+    document.querySelectorAll('.ct-filter').forEach(item => {
+      item.classList.toggle('is-active', item === btn);
+    });
+    render();
+  });
+});
+body.addEventListener('click', event => {
+  const editBtn = event.target.closest('[data-edit]');
+  const rowEl = event.target.closest('tr[data-id]');
+  const id = editBtn ? editBtn.dataset.edit : (rowEl ? rowEl.dataset.id : '');
+  if (!id) return;
+  const row = contractors.find(item => item.id_intranet === id);
+  if (row) openPanel(row);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !side.hidden) closePanel();
+});
+
+renderEmpresas([]);
 load();

@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+
+{% block title %}Liquidaciones — Donar{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/liquidaciones.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container">
+  <div class="page-header liq-header">
+    <div>
+      <h1>Liquidaciones</h1>
+      <p>Cada semana es una línea. Al abrirla se ve cada campo, cuántas órdenes siguen en proceso y qué falta aprobar.</p>
+    </div>
+    <a class="btn btn-primary" href="/tarjas/liquidaciones/nueva">Crear liquidación</a>
+  </div>
+
+  <p class="err-text" id="liq-error" hidden></p>
+  <p class="liq-status" id="liq-status">Cargando…</p>
+
+  <div id="liq-history" hidden></div>
+</div>
+
+<div id="liq-confirm" class="liq-modal" hidden role="dialog" aria-modal="true" aria-labelledby="liq-confirm-title">
+  <div class="liq-modal-card">
+    <h2 id="liq-confirm-title">Así llega el mensaje</h2>
+    <p id="liq-confirm-where">Cargando el mensaje…</p>
+    <div class="liq-preview" id="liq-preview" hidden>
+      <div class="liq-preview-picks" id="liq-preview-picks" hidden></div>
+      <p class="liq-preview-kicker">WhatsApp</p>
+      <label class="liq-preview-edit">
+        Mensaje
+        <textarea id="liq-preview-edit" rows="3" maxlength="500"></textarea>
+      </label>
+      <p class="liq-preview-hint">Puedes editar este mensaje antes de enviarlo. El PDF llega después.</p>
+      <div class="liq-preview-bubble" id="liq-preview-message"></div>
+      <a class="liq-preview-pdf" id="liq-preview-pdf" href="#" target="_blank" rel="noopener">
+        <strong id="liq-preview-filename"></strong>
+        <span>PDF que llega después del texto</span>
+      </a>
+      <iframe class="liq-preview-frame" id="liq-preview-frame" title="PDF de la liquidación"></iframe>
+    </div>
+    <label class="liq-modal-phone">
+      Tu WhatsApp
+      <input id="liq-confirm-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="56912345678" maxlength="22" />
+      <span class="liq-modal-phone-hint">Celular chileno. La prueba llega a tu teléfono y queda registrada en la liquidación.</span>
+      <span class="liq-modal-phone-error" id="liq-confirm-phone-error" hidden></span>
+    </label>
+    <p class="liq-modal-warn">Esto escribe en WhatsApp. Revisa el mensaje antes de continuar.</p>
+    <div class="liq-modal-actions">
+      <p class="liq-modal-send-error" id="liq-confirm-send-error" hidden></p>
+      <button type="button" class="btn btn-secondary" id="liq-confirm-cancel">Cancelar</button>
+      <button type="button" class="btn btn-secondary" id="liq-confirm-trial">Enviar prueba</button>
+      <button type="button" class="btn btn-danger" id="liq-confirm-ok">Enviar al campo</button>
+    </div>
+    <div class="liq-send-state" id="liq-send-state" hidden aria-live="polite">
+      <div class="spinner" id="liq-send-spinner" aria-hidden="true"></div>
+      <p id="liq-send-state-text">Enviando mensaje…</p>
+    </div>
+  </div>
+</div>
+
+<div id="liq-delete" class="liq-modal" hidden role="dialog" aria-modal="true" aria-labelledby="liq-delete-title">
+  <div class="liq-modal-card">
+    <h2 id="liq-delete-title">Vas a eliminar esta liquidación</h2>
+    <p id="liq-delete-where"></p>
+    <p class="liq-modal-warn">Se borra el seguimiento de esa semana. Esta acción no se puede deshacer.</p>
+    <div class="liq-modal-actions">
+      <button type="button" class="btn btn-secondary" id="liq-delete-cancel">Cancelar</button>
+      <button type="button" class="btn btn-danger" id="liq-delete-ok">Eliminar</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/liquidaciones.js?v={{ static_v }}"></script>
+<script>Liquidaciones.historyPage();</script>
+{% endblock %}

@@ -4,7 +4,7 @@ Regression tests for issue #136: Tarjas App → Registros de campo timeline.
 Verifies:
 1. Page route /tarjas/registros-campo exists in the controller.
 2. API routes exist (/api/tarjas/registros-campo and /filters).
-3. Nav in base.html has subgroup "App" and leaf "Calendario" (no "Registros de campo").
+3. Nav in base.html keeps leaf "Calendario" and hides "Registros de campo".
 4. SQL uses parameterized fecha::date BETWEEN %s AND %s.
 5. UI dates are DD/MM/YYYY.
 6. Query is ordered newest-first.
@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "backend"))
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 TARJAS_CTRL = (
-    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas_controller.py"
+    Path(__file__).parent.parent / "backend" / "controllers" / "tarjas" / "tarjas_controller.py"
 )
 BASE_HTML = (
     Path(__file__).parent.parent / "frontend" / "templates" / "base.html"
@@ -153,11 +153,22 @@ def test_136_excel_route_exists():
 
 def test_136_nav_has_app_subgroup_and_leaf():
     html = _base_html()
-    assert '"label": "App"' in html
+    side = (
+        Path(__file__).parent.parent
+        / "frontend"
+        / "templates"
+        / "partials"
+        / "tarjas_side_nav.html"
+    ).read_text(encoding="utf-8")
+    landing = (
+        Path(__file__).parent.parent / "frontend" / "templates" / "tarjas_landing.html"
+    ).read_text(encoding="utf-8")
     assert '"label": "Registros de campo"' not in html
     assert '"href": "/tarjas/registros-campo"' not in html
-    assert '"label": "Calendario"' in html
-    assert '"href": "/tarjas/calendario"' in html
+    assert 'href="/tarjas/registros-campo"' not in landing
+    assert 'href="/tarjas/registros-campo"' not in side
+    assert "Calendario" in side
+    assert 'href="/tarjas/calendario"' in side
 
 
 def test_136_sql_uses_parameterized_date_between():

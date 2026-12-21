@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Registros — Despacho{% endblock %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="/static/despacho_intranet.css?v={{ static_v }}" />
+{% endblock %}
+
+{% block body %}
+<div class="container dv-page" data-page="registros">
+  <div class="page-header dv-header">
+    <div>
+      <h1>Registros</h1>
+      <p>Línea de tiempo de los despachos. Abre uno para ver pedidos, productos, chofer y vehículo.</p>
+    </div>
+  </div>
+
+  <form class="dv-toolbar" id="dv-reg-filters">
+    <label>
+      Desde
+      <input lang="es-CL" type="date" id="dv-from" />
+    </label>
+    <label>
+      Hasta
+      <input lang="es-CL" type="date" id="dv-to" />
+    </label>
+    <label>
+      Campo
+      <select id="dv-campo"><option value="">Todos</option></select>
+    </label>
+    <button type="submit" class="btn btn-primary">Consultar</button>
+  </form>
+
+  <p class="err-text" id="dv-error" hidden></p>
+  <p class="dv-status" id="dv-status">Cargando…</p>
+  <div id="dv-timeline" class="dv-timeline" hidden></div>
+</div>
+
+<div id="dv-side" class="dv-side" hidden>
+  <div class="dv-side-backdrop" id="dv-side-backdrop"></div>
+  <aside class="dv-side-panel" role="dialog" aria-modal="true" aria-labelledby="dv-side-title">
+    <div class="dv-side-head">
+      <div>
+        <p class="dv-side-kicker">Despacho</p>
+        <h2 id="dv-side-title">Detalle</h2>
+        <p id="dv-side-lead"></p>
+      </div>
+      <div class="dv-side-head-actions">
+        <button type="button" class="btn btn-primary btn-sm" id="dv-odoo" hidden>Generar archivo Odoo</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="dv-side-close">Cerrar</button>
+      </div>
+    </div>
+    <div class="dv-side-body" id="dv-side-body"></div>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/despacho_intranet.js?v={{ static_v }}"></script>
+{% endblock %}

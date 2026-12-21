@@ -34,6 +34,7 @@ CONTROLLER = (
     Path(__file__).parent.parent
     / "backend"
     / "controllers"
+    / "tarjas"
     / "purchase_orders_controller.py"
 )
 
@@ -131,7 +132,7 @@ class TestExportEndpointNullFilter:
 
     def test_162_excluded_amount_counts_null_value_rows_regression(self):
         """Null-value analytics must add to excluded_amount, not the xlsx."""
-        import controllers.purchase_orders_controller as poc
+        import controllers.tarjas.purchase_orders_controller as poc
 
         rows, excluded = poc.group_odoo_export_rows(
             [
@@ -149,7 +150,7 @@ class TestExportEndpointNullFilter:
 
     def test_both_empty_key_and_null_value_filtered_from_export(self):
         """Both the empty-key pattern and the null-value pattern must be excluded."""
-        import controllers.purchase_orders_controller as poc
+        import controllers.tarjas.purchase_orders_controller as poc
 
         rows, excluded = poc.group_odoo_export_rows(
             [
