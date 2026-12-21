@@ -138,6 +138,42 @@
 
 #dv-card tbody tr { cursor: pointer; }
 
+.dv-page[data-page="productos"] #dv-card tbody tr { cursor: default; }
+
+.dv-product-inactive td {
+  color: var(--text-muted);
+}
+
+.dv-product-inactive td:nth-child(2) {
+  text-decoration: line-through;
+}
+
+.dv-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.dv-batch span {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dv-check {
+  width: 36px;
+  text-align: center;
+}
+
+.dv-check input,
+#dv-body .dv-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
 .dv-side {
   position: fixed;
   inset: 0;

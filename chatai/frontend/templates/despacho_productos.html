@@ -11,7 +11,7 @@
   <div class="page-header dv-header">
     <div>
       <h1>Productos</h1>
-      <p>Listado de venta. Cada fila apunta a un centro de costo de Odoo. Sincronizar actualiza esos centros y agrega los de cosecha que falten.</p>
+      <p>Listado de venta. Cada fila apunta a un centro de costo de Odoo. Sincronizar actualiza esos centros y agrega los de cosecha que falten. Un producto inactivo no aparece en la app de despachos.</p>
     </div>
     <button type="button" class="btn btn-primary" id="dv-sync">Sincronizar con Odoo</button>
   </div>
@@ -21,6 +21,11 @@
       Buscar
       <input id="dv-search" type="search" placeholder="Nombre o centro de costo" autocomplete="off" />
     </label>
+    <div class="dv-batch">
+      <span id="dv-picked">0 marcados</span>
+      <button type="button" class="btn btn-secondary" id="dv-activate" disabled>Activar marcados</button>
+      <button type="button" class="btn btn-secondary" id="dv-deactivate" disabled>Desactivar marcados</button>
+    </div>
   </div>
 
   <p class="err-text" id="dv-error" hidden></p>
@@ -35,8 +40,11 @@
     <table class="tbl">
       <thead>
         <tr>
+          <th class="dv-check"><input type="checkbox" id="dv-check-all" aria-label="Marcar visibles" /></th>
           <th>Producto</th>
           <th>Centro de costo Odoo</th>
+          <th>Estado</th>
+          <th>Acciones</th>
         </tr>
       </thead>
       <tbody id="dv-body"></tbody>

@@ -242,22 +242,52 @@ async function bootProductos() {
   const countEl = document.getElementById('dv-count');
   const search = document.getElementById('dv-search');
   const syncBtn = document.getElementById('dv-sync');
+  const checkAll = document.getElementById('dv-check-all');
+  const pickedEl = document.getElementById('dv-picked');
+  const activateBtn = document.getElementById('dv-activate');
+  const deactivateBtn = document.getElementById('dv-deactivate');
+  const selectedIds = new Set();
   let productos = [];
 
-  function render() {
+  function visibleRows() {
     const query = search.value.trim().toLowerCase();
-    const rows = productos.filter(row => {
+    return productos.filter(row => {
       const haystack = `${row.nombre || ''} ${row.odoo_id || ''}`.toLowerCase();
       return !query || haystack.includes(query);
     });
+  }
+
+  function refreshBatch() {
+    const visible = visibleRows();
+    const visibleIds = visible.map(row => row.producto_id);
+    const markedVisible = visibleIds.filter(id => selectedIds.has(id)).length;
+    pickedEl.textContent = `${selectedIds.size} marcado${selectedIds.size === 1 ? '' : 's'}`;
+    activateBtn.disabled = selectedIds.size === 0;
+    deactivateBtn.disabled = selectedIds.size === 0;
+    checkAll.checked = visibleIds.length > 0 && markedVisible === visibleIds.length;
+    checkAll.indeterminate = markedVisible > 0 && markedVisible < visibleIds.length;
+  }
+
+  function render() {
+    const rows = visibleRows();
     card.hidden = rows.length === 0;
     countEl.textContent = String(rows.length);
-    body.innerHTML = rows.map(row => `
-      <tr>
+    body.innerHTML = rows.map(row => {
+      const active = row.activo !== false;
+      return `
+      <tr class="${active ? '' : 'dv-product-inactive'}" data-id="${esc(row.producto_id)}">
+        <td class="dv-check"><input type="checkbox" data-pick="${esc(row.producto_id)}"${selectedIds.has(row.producto_id) ? ' checked' : ''} aria-label="Marcar ${esc(row.nombre)}" /></td>
         <td>${esc(row.nombre)}</td>
         <td>${esc(row.odoo_id || 'Sin centro')}</td>
+        <td>${active ? 'Activo' : 'Inactivo'}</td>
+        <td class="dv-row-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-toggle="${esc(row.producto_id)}" data-activo="${active ? '0' : '1'}">
+            ${active ? 'Desactivar' : 'Activar'}
+          </button>
+        </td>
       </tr>
-    `).join('');
+    `;
+    }).join('');
     if (!productos.length) {
       status.hidden = false;
       status.textContent = 'Todavía no hay productos.';
@@ -267,15 +297,93 @@ async function bootProductos() {
     } else {
       status.hidden = true;
     }
+    refreshBatch();
   }
 
   async function load() {
     const data = await api('/api/despacho/v2/productos');
     productos = data.productos || [];
+    const known = new Set(productos.map(row => row.producto_id));
+    [...selectedIds].forEach(id => {
+      if (!known.has(id)) selectedIds.delete(id);
+    });
     render();
   }
 
+  async function setSelectedActive(nextActive) {
+    const ids = [...selectedIds];
+    if (!ids.length) return;
+    const question = nextActive
+      ? `¿Activar ${ids.length} producto${ids.length === 1 ? '' : 's'}? Volverán a aparecer en la app de despachos.`
+      : `¿Desactivar ${ids.length} producto${ids.length === 1 ? '' : 's'}? Dejarán de aparecer en la app de despachos.`;
+    if (!window.confirm(question)) return;
+    showError(errorEl, '');
+    okEl.hidden = true;
+    activateBtn.disabled = true;
+    deactivateBtn.disabled = true;
+    try {
+      const result = await api('/api/despacho/v2/productos', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ producto_ids: ids, activo: nextActive }),
+      });
+      selectedIds.clear();
+      okEl.hidden = false;
+      okEl.textContent = nextActive
+        ? `${result.updated} producto${result.updated === 1 ? '' : 's'} activado${result.updated === 1 ? '' : 's'}.`
+        : `${result.updated} producto${result.updated === 1 ? '' : 's'} desactivado${result.updated === 1 ? '' : 's'}.`;
+      await load();
+    } catch (err) {
+      refreshBatch();
+      showError(errorEl, err.message);
+    }
+  }
+
   search.addEventListener('input', render);
+  checkAll.addEventListener('change', () => {
+    visibleRows().forEach(row => {
+      if (checkAll.checked) selectedIds.add(row.producto_id);
+      else selectedIds.delete(row.producto_id);
+    });
+    render();
+  });
+  body.addEventListener('change', event => {
+    const input = event.target.closest('[data-pick]');
+    if (!input) return;
+    if (input.checked) selectedIds.add(input.dataset.pick);
+    else selectedIds.delete(input.dataset.pick);
+    refreshBatch();
+  });
+  activateBtn.addEventListener('click', () => setSelectedActive(true));
+  deactivateBtn.addEventListener('click', () => setSelectedActive(false));
+  body.addEventListener('click', async event => {
+    const button = event.target.closest('[data-toggle]');
+    if (!button) return;
+    const productoId = button.dataset.toggle;
+    const nextActive = button.dataset.activo === '1';
+    const row = productos.find(item => item.producto_id === productoId);
+    const label = row ? row.nombre : 'este producto';
+    const question = nextActive
+      ? `¿Activar ${label}? Volverá a aparecer en la app de despachos.`
+      : `¿Desactivar ${label}? Dejará de aparecer en la app de despachos.`;
+    if (!window.confirm(question)) return;
+    showError(errorEl, '');
+    okEl.hidden = true;
+    button.disabled = true;
+    try {
+      await api('/api/despacho/v2/productos/' + encodeURIComponent(productoId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ activo: nextActive }),
+      });
+      okEl.hidden = false;
+      okEl.textContent = nextActive ? 'Producto activado.' : 'Producto desactivado.';
+      await load();
+    } catch (err) {
+      button.disabled = false;
+      showError(errorEl, err.message);
+    }
+  });
   syncBtn.addEventListener('click', async () => {
     showError(errorEl, '');
     okEl.hidden = true;
@@ -324,8 +432,17 @@ async function bootPrecios() {
     select.innerHTML = options.join('');
   }
 
-  function fillCatalogs() {
-    fillSelect('dv-producto', catalog.productos, 'producto_id', 'nombre');
+  function activeProducts() {
+    return (catalog.productos || []).filter(row => row.activo !== false);
+  }
+
+  function fillCatalogs(currentProductId) {
+    const products = activeProducts();
+    if (currentProductId && !products.some(row => row.producto_id === currentProductId)) {
+      const current = (catalog.productos || []).find(row => row.producto_id === currentProductId);
+      if (current) products.unshift(current);
+    }
+    fillSelect('dv-producto', products, 'producto_id', 'nombre');
     fillSelect('dv-calidad', catalog.calidades, 'calidad_id', 'nombre');
     fillSelect('dv-forma', catalog.formas, 'forma_venta_id', 'nombre');
     fillSelect('dv-cliente', catalog.clientes, 'cliente_id', 'nombre', 'Precio general');
@@ -349,7 +466,7 @@ async function bootPrecios() {
 
   function renderProductPicks() {
     const query = document.getElementById('dv-producto-filter').value.trim().toLowerCase();
-    document.getElementById('dv-producto-list').innerHTML = catalog.productos
+    document.getElementById('dv-producto-list').innerHTML = activeProducts()
       .filter(row => !query || String(row.nombre || '').toLowerCase().includes(query))
       .map(row => `
         <label>
@@ -414,13 +531,13 @@ async function bootPrecios() {
 
   function openForm(row) {
     editingId = row ? row.precio_id : null;
-    fillCatalogs();
+    fillCatalogs(row ? row.producto_id : null);
     setPickMode(Boolean(row));
     document.getElementById('dv-side-title').textContent = row ? 'Editar precio' : 'Nuevo precio';
     document.getElementById('dv-side-lead').textContent = row
       ? 'El monto queda visible en esta lista y lo usa el despacho.'
       : 'Marca uno o varios productos y uno o varios clientes. El mismo precio se guarda para cada combinación.';
-    document.getElementById('dv-producto').value = row ? row.producto_id : (catalog.productos[0]?.producto_id || '');
+    document.getElementById('dv-producto').value = row ? row.producto_id : (activeProducts()[0]?.producto_id || '');
     document.getElementById('dv-calidad').value = row ? row.calidad_id : (catalog.calidades[0]?.calidad_id || '');
     document.getElementById('dv-forma').value = row ? row.forma_venta_id : (catalog.formas[0]?.forma_venta_id || '');
     document.getElementById('dv-cliente').value = row ? (row.cliente_id || '') : '';
