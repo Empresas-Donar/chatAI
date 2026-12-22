@@ -131,7 +131,9 @@ fi
 
 cat <<MSG
 
-Ready. Start the intranet with:
+Ready. To fill the empty screens with demo data: scripts/seed_local.sh
+
+Start the intranet with:
 
   $VENV/bin/uvicorn chatai.backend.main:app --reload --port 8000
 

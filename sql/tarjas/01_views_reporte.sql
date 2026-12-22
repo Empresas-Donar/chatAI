@@ -74,7 +74,7 @@ SELECT DISTINCT
             WHEN LOWER(p.tipo_pago) = 'trato'             THEN 1.45
             WHEN LOWER(p.tipo_pago) IN ('al dia', 'al día') THEN 1.50
             ELSE 1.0
-        END)
+        END
     ) OVER (
         PARTITION BY p.contratista, p.nombre_campo, p.fecha::DATE, p.tipo_pago, p.cuartel_cc, p.labor
     )::NUMERIC, 2)                                                          AS total_unitario_empresa,
