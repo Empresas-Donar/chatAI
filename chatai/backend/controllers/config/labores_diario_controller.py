@@ -41,8 +41,11 @@ from services.labor_daily_report import DEFAULT_MESSAGE
 from services.labor_daily_report import DEFAULT_SEND_TIME
 from services.labor_daily_report import KIND_PDF
 from services.labor_daily_report import format_ui_date
-from services.labor_daily_report import message_for_farm
+from services.labor_daily_report import compose_messages
 from services.labor_daily_report import notice_text
+from services.labor_daily_report import sends_on
+from services.labor_daily_report import spoken_date
+from services.labor_daily_pdf import pdf_filename
 from services.labor_daily_report import report_day
 from services.labor_daily_store import ensure_schema
 from services.labor_daily_store import load_history
@@ -161,23 +164,58 @@ def _settings(conn) -> dict:
     return settings
 
 
+def _farm_state(plan) -> str:
+    if not plan.active:
+        return "Campo apagado en la tabla Campos: no se envía"
+    if not plan.worked:
+        return "Día no laboral: no se envía"
+    if not plan.group_id:
+        return "Campo sin grupo"
+    return ""
+
+
+def _preview(plan, message_template: str, day: date, done: set[str], header_sent: bool) -> list[dict]:
+    """What the group receives for the day, message by message."""
+    if not sends_on(plan) or not plan.group_id:
+        return []
+    preview = []
+    for message in compose_messages(plan, message_template, day):
+        carried = [message.item.contractor] if message.item else []
+        carried += [item.contractor for item in message.notices]
+        filename = None
+        if message.item:
+            filename = pdf_filename(message.item.contractor, message.item.empresa or plan.farm_name, day)
+        preview.append(
+            {
+                "kind": message.kind,
+                "filename": filename,
+                "text": message.text or "",
+                "header": message.header,
+                "notices": [notice_text(item.contractor) for item in message.notices],
+                "sent": all(name in done for name in carried) and (header_sent or not message.header),
+            }
+        )
+    return preview
+
+
 def _view(conn, day: date) -> dict:
     settings = _settings(conn)
     farms = []
     for plan in build_plans(conn, day):
-        _header, done = sent_state(conn, plan.farm_id, day)
+        header_sent, done = sent_state(conn, plan.farm_id, day)
         farms.append(
             {
                 "farm_id": plan.farm_id,
                 "farm_name": plan.farm_name,
                 "has_group": bool(plan.group_id),
+                "active": plan.active,
                 "worked": plan.worked,
-                "message": message_for_farm(settings["message"], plan.farm_name, day),
+                "state": _farm_state(plan),
+                "messages": _preview(plan, settings["message"], day, done, header_sent),
                 "contractors": [
                     {
                         "contractor": item.contractor,
                         "kind": item.kind,
-                        "notice": None if item.kind == KIND_PDF else notice_text(item.contractor),
                         "sent": item.contractor in done,
                     }
                     for item in plan.items
@@ -195,13 +233,17 @@ def _view(conn, day: date) -> dict:
         }
         for row in load_history(conn)
     ]
+    today = _now().date()
     return {
         "id": ALERT_ID,
         "active": settings["active"],
         "send_time": settings["send_time"] or DEFAULT_SEND_TIME,
         "message": settings["message"] or DEFAULT_MESSAGE,
+        "today_spoken": spoken_date(today),
+        "yesterday_spoken": spoken_date(report_day(today)),
         "day": day.isoformat(),
         "day_ui": format_ui_date(day),
+        "day_spoken": spoken_date(day),
         "trial_group_name": settings["trial_group_name"] or "Alerta Fallos Automatizacion",
         "farms": farms,
         "history": history,

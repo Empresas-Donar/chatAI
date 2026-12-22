@@ -35,13 +35,28 @@ Clon del reporte de Looker Studio «Labores de Contratistas Isla de Maipo», par
 
 Cada día, a la hora guardada (11:30 de Chile por defecto, editable), cada grupo de tarjas de un campo recibe:
 
-1. Un mensaje. La semilla es exactamente: `Buenos días, labores de ayer {fecha} en {campo} por contratista:`. `{fecha}` es ayer en DD/MM/YYYY y `{campo}` es el nombre del campo.
+1. El texto del grupo. La semilla es exactamente: `Buenos días, labores de ayer {fecha} en {campo} por contratista:`. `{fecha}` es ayer en DD/MM/YYYY y `{campo}` es el nombre del campo.
 2. Un PDF por contratista con tarjas aprobadas ayer.
-3. Para cada contratista que registró tarjas ayer y no tiene ninguna aprobada, el texto `<contratista> - Sin aprobación de ayer`.
+3. Para cada contratista que registró tarjas ayer y no tiene ninguna aprobada, la línea `<contratista> - Sin aprobación de ayer`.
+
+### Menos spam: un mensaje por PDF y nada más
+
+- El texto del grupo y todas las líneas «Sin aprobación de ayer» van como pie (`caption`) del primer PDF.
+- Los demás PDF van sin texto.
+- Si el campo no tiene ningún PDF, el texto y los avisos van juntos en un solo mensaje.
+- Un campo sin contratistas con tarjas ese día no recibe nada.
+
+Ejemplo del 21/12/2026: Isla de Maipo tiene dos contratistas con PDF y uno sin aprobación, y recibe 2 mensajes. Talagante solo tiene un aviso y recibe 1 texto. Zuñiga recibe 1 PDF con el texto como pie. Kontrolag, inactivo, no recibe nada.
 
 Un contratista que no registró nada ayer no recibe nada: eso ya lo avisa la alerta de las 08:00.
 
-Solo se envía si ayer estaba marcado como día de trabajo del campo en `intranet.campos` (las filas de `alerta-tarjas-registro`). Si no, queda `dia_apagado` en el historial.
+La configuración vive en Alertas tarjas, debajo de «Alerta tarjas registro», y usa su tabla **Campos** (las filas de `alerta-tarjas-registro` en `intranet.campos`):
+
+- Un campo con **Activo** desmarcado no recibe nada y no deja historial.
+- Solo se envía si ayer estaba marcado como día de trabajo del campo. Si no, queda `dia_apagado` en el historial.
+- El grupo es el de la columna Grupo.
+
+Este reporte no tiene una tabla de campos propia.
 
 Los grupos son los cuatro de `intranet.campos`: Tarjas Talagante, Tarjas Isla de Maipo, Tarjas Zuñiga y Tarjas Kontrolag.
 
@@ -126,6 +141,8 @@ Nombre del archivo: `Isla de Maipo(HERBI ML SPA) 20-12-2026.pdf` (`export_filena
 - [x] El job solo envía entre la hora guardada y 30 minutos después.
 - [x] La semilla parte apagada, a las 11:30, y no pisa una edición (`ON CONFLICT DO NOTHING`).
 - [x] La prueba rechaza un grupo de campo como celular.
+- [x] Cada grupo recibe un mensaje por PDF. El texto y los avisos van como pie del primero; sin PDF, en un solo texto.
+- [x] Un campo con Activo desmarcado en la tabla Campos no recibe nada.
 
 ## Implemented
 
@@ -171,10 +188,10 @@ Los montos salen de `total_trabajado` y `total_contratista` tal como quedan en l
 
 ## Muestras
 
-En `muestras/`, generadas con datos ficticios en un PostgreSQL local:
+En `muestras/`, generadas con datos ficticios en un PostgreSQL local. La tabla Campos está como en producción al 22/12/2026: domingo apagado y Kontrolag inactivo. Los trabajadores y RUT son inventados.
 
-- `pantalla-configuracion.png`: sección «Labores de ayer por contratista» en Alertas tarjas, con el día 20/12/2026.
-- `herbi-isla-de-maipo-20-12-2026.pdf`: el PDF que recibiría el grupo para HERBI ML SPA.
-- `pdf-pagina-1.png`, `pdf-pagina-2.png` y `pdf-pagina-3.png`: las tres páginas de ese PDF.
-
-Los trabajadores y RUT de las muestras son inventados.
+- `1-pagina-alertas-completa.png`: la página Alertas tarjas completa, con la alerta de las 08:00 arriba y este reporte debajo.
+- `2-labores-antes-de-enviar.png`: la sección para el 21/12/2026, con los mensajes que recibirá cada grupo.
+- `3-labores-despues-de-enviar.png`: lo mismo después de «Enviar a los grupos» (con Whapi simulado), con el historial.
+- `4-pdf-pagina-1.png`, `4-pdf-pagina-2.png` y `4-pdf-pagina-3.png`: las tres páginas del PDF de HERBI ML SPA.
+- `5-herbi-isla-de-maipo-21-12-2026.pdf`: ese PDF.

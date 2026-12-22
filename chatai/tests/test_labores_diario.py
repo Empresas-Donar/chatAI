@@ -23,6 +23,9 @@ from services.labor_daily_report import FarmDays  # noqa: E402
 from services.labor_daily_report import FarmPlan  # noqa: E402
 from services.labor_daily_report import Item  # noqa: E402
 from services.labor_daily_report import clp  # noqa: E402
+from services.labor_daily_report import compose_messages  # noqa: E402
+from services.labor_daily_report import sends_on  # noqa: E402
+from services.labor_daily_report import spoken_date  # noqa: E402
 from services.labor_daily_report import day_cards  # noqa: E402
 from services.labor_daily_report import due  # noqa: E402
 from services.labor_daily_report import history_window  # noqa: E402
@@ -251,17 +254,22 @@ def _plan(worked=True, group="120363211224471586@g.us"):
 NOW = datetime(2026, 5, 27, 11, 30)
 
 
-def test_send_farm_header_then_pdf_then_notice(fake_send):
+def _texts(calls):
+    return [body for _to, body, _kw in calls["text"]]
+
+
+def test_send_farm_puts_the_text_and_notices_under_the_first_pdf(fake_send):
     result = delivery.send_farm(_Conn(), _plan(), DAY, "", NOW)
     assert result["status"] == "ok"
     assert result["sent"] == ["HERBI ML SPA", "ISLACOR"]
-    texts = [body for _to, body, _kw in fake_send["text"]]
-    assert texts == [
-        "Buenos días, labores de ayer 26/05/2026 en Isla de Maipo por contratista:",
-        "ISLACOR - Sin aprobación de ayer",
-    ]
-    assert [name for _to, name, _kw in fake_send["document"]] == ["HERBI ML SPA.pdf"]
-    assert all(kw == {"allow_farms": True} for _to, _b, kw in fake_send["text"])
+    assert _texts(fake_send) == []
+    [(to, name, kwargs)] = fake_send["document"]
+    assert name == "HERBI ML SPA.pdf"
+    assert kwargs["allow_farms"] is True
+    assert kwargs["caption"] == (
+        "Buenos días, labores de ayer 26/05/2026 en Isla de Maipo por contratista:\n\n"
+        "ISLACOR - Sin aprobación de ayer"
+    )
     assert [note["reason"] for note in fake_send["notes"]] == ["encabezado", "pdf", "aviso"]
 
 
@@ -270,12 +278,16 @@ def test_send_farm_skips_what_was_already_sent(fake_send):
     result = delivery.send_farm(_Conn(), _plan(), DAY, "", NOW)
     assert result["sent"] == ["ISLACOR"]
     assert fake_send["document"] == []
-    assert [body for _to, body, _kw in fake_send["text"]] == ["ISLACOR - Sin aprobación de ayer"]
+    assert _texts(fake_send) == ["ISLACOR - Sin aprobación de ayer"]
+    fake_send["sent"] = (True, {"HERBI ML SPA", "ISLACOR"})
+    assert delivery.send_farm(_Conn(), _plan(), DAY, "", NOW)["status"] == "ya_enviado"
 
 
-def test_send_farm_day_off_and_no_group_make_no_http(fake_send):
+def test_send_farm_day_off_inactive_and_no_group_make_no_http(fake_send):
     assert delivery.send_farm(_Conn(), _plan(worked=False), DAY, "", NOW)["status"] == "dia_apagado"
     assert delivery.send_farm(_Conn(), _plan(group=None), DAY, "", NOW)["status"] == "sin_grupo"
+    inactive = FarmPlan("4", "KONTROLAG", "g@g.us", True, _plan().items, active=False)
+    assert delivery.send_farm(_Conn(), inactive, DAY, "", NOW)["status"] == "campo_apagado"
     assert fake_send["text"] == [] and fake_send["document"] == []
     assert [note["reason"] for note in fake_send["notes"]] == ["dia_apagado", "sin_grupo"]
 
@@ -285,21 +297,63 @@ def test_send_farm_stops_at_the_first_rejected_message(fake_send, monkeypatch):
     result = delivery.send_farm(_Conn(), _plan(), DAY, "", NOW)
     assert result["status"] == "error"
     assert result["sent"] == []
-    assert [note["reason"] for note in fake_send["notes"]] == ["encabezado", "error"]
+    assert [note["reason"] for note in fake_send["notes"]] == ["error"]
 
 
 def test_trial_goes_to_the_test_group_or_a_phone(fake_send):
     delivery.send_trial(_Conn(), [_plan()], DAY, "", NOW)
-    assert {to for to, _b, _kw in fake_send["text"]} == {TRIAL_GROUP_ID}
-    fake_send["text"].clear()
+    assert {to for to, _n, _kw in fake_send["document"]} == {TRIAL_GROUP_ID}
+    fake_send["document"].clear()
     delivery.send_trial(_Conn(), [_plan()], DAY, "", NOW, phone="+56 9 1234 5678")
-    assert {to for to, _b, _kw in fake_send["text"]} == {"56912345678"}
+    assert {to for to, _n, _kw in fake_send["document"]} == {"56912345678"}
     assert fake_send["notes"][-1]["reason"] == "prueba"
 
 
 def test_trial_refuses_a_farm_group_as_phone(fake_send):
     with pytest.raises(TrialPhoneError):
         delivery.send_trial(_Conn(), [_plan()], DAY, "", NOW, phone="120363211224471586@g.us")
+
+
+# --- fewest messages -------------------------------------------------------------
+
+
+def _items(pdfs, notices):
+    return tuple(Item(name, "Isla de Maipo", "pdf") for name in pdfs) + tuple(
+        Item(name, "Isla de Maipo", "aviso") for name in notices
+    )
+
+
+def test_one_message_per_pdf_and_nothing_else():
+    plan = FarmPlan("2", "Isla de Maipo", "g", True, _items(["A", "B", "C"], ["X", "Y"]))
+    messages = compose_messages(plan, "", DAY)
+    assert [m.kind for m in messages] == ["document"] * 3
+    assert messages[0].header and messages[0].text.endswith(
+        "X - Sin aprobación de ayer\nY - Sin aprobación de ayer"
+    )
+    assert [m.text for m in messages[1:]] == [None, None]
+
+
+def test_only_notices_go_in_a_single_text():
+    plan = FarmPlan("2", "Isla de Maipo", "g", True, _items([], ["X", "Y"]))
+    [message] = compose_messages(plan, "", DAY)
+    assert message.kind == "text"
+    assert message.text.count("Sin aprobación de ayer") == 2
+
+
+def test_no_contractors_no_messages():
+    plan = FarmPlan("2", "Isla de Maipo", "g", True, ())
+    assert compose_messages(plan, "", DAY) == []
+
+
+def test_plan_keeps_the_campos_activo_flag():
+    farms = [FarmDays(Farm("4", "KONTROLAG", "g"), ALL_DAYS, active=False)]
+    status = [{"empresa": "KONTROLAG", "contractor": "X", "total": 1, "approved": 1}]
+    [plan] = plan_farms(status, farms, DAY)
+    assert not plan.active and not sends_on(plan)
+
+
+def test_spoken_date():
+    assert spoken_date(date(2026, 12, 21)) == "lunes 21 de diciembre de 2026"
 
 
 # --- SQL and job ---------------------------------------------------------------

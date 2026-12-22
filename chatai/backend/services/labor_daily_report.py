@@ -60,6 +60,7 @@ PAY_TRATO = "trato"
 class FarmDays:
     farm: Farm
     days: dict
+    active: bool = True
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,18 @@ class FarmPlan:
     group_id: str | None
     worked: bool
     items: tuple[Item, ...]
+    active: bool = True
+
+
+@dataclass(frozen=True)
+class Message:
+    """One WhatsApp message. A document carries the group text as its caption."""
+
+    kind: str  # "document" or "text"
+    text: str | None
+    item: Item | None = None
+    header: bool = False
+    notices: tuple[Item, ...] = ()
 
 
 def report_day(today: date) -> date:
@@ -101,6 +114,18 @@ def due(now: time, stored: time, window: timedelta = SEND_WINDOW) -> bool:
 
 def format_ui_date(day: date) -> str:
     return day.strftime("%d/%m/%Y")
+
+
+_WEEKDAYS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+_MONTHS = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+
+
+def spoken_date(day: date) -> str:
+    """'lunes 21 de diciembre de 2026', as the 08:00 alert writes it."""
+    return f"{_WEEKDAYS[day.weekday()]} {day.day} de {_MONTHS[day.month - 1]} de {day.year}"
 
 
 def message_for_farm(saved: str | None, farm_name: str, day: date) -> str:
@@ -144,9 +169,51 @@ def plan_farms(
                 group_id=(entry.farm.group_id or "").strip() or None,
                 worked=worked_on(entry.days, day),
                 items=tuple(items),
+                active=entry.active,
             )
         )
     return plans
+
+
+def compose_messages(
+    plan: FarmPlan,
+    saved_message: str | None,
+    day: date,
+    *,
+    done: set[str] | frozenset[str] = frozenset(),
+    header_sent: bool = False,
+) -> list[Message]:
+    """The fewest messages for one group: one per PDF, and nothing else.
+
+    The group text and every "Sin aprobación de ayer" line ride as the caption
+    of the first PDF. With no PDF they go together in a single text. A retry
+    skips what was already sent (done, header_sent).
+    """
+    pdfs = [item for item in plan.items if item.kind == KIND_PDF and item.contractor not in done]
+    notices = tuple(
+        item for item in plan.items if item.kind == KIND_NOTICE and item.contractor not in done
+    )
+    parts = []
+    if not header_sent and (pdfs or notices):
+        parts.append(message_for_farm(saved_message, plan.farm_name, day))
+    if notices:
+        parts.append("\n".join(notice_text(item.contractor) for item in notices))
+    caption = "\n\n".join(parts) or None
+    header = not header_sent and caption is not None
+    if not pdfs:
+        if caption is None:
+            return []
+        return [Message(kind="text", text=caption, header=header, notices=notices)]
+    messages = [
+        Message(kind="document", text=caption, item=pdfs[0], header=header, notices=notices)
+    ]
+    messages.extend(Message(kind="document", text=None, item=item) for item in pdfs[1:])
+    return messages
+
+
+def sends_on(plan: FarmPlan) -> bool:
+    """The farm is on in the Campos table and yesterday was a work day."""
+    return plan.active and plan.worked
 
 
 # ---------------------------------------------------------------------------

@@ -77,12 +77,13 @@ def save_settings(conn, *, active: bool, send_time: str, message: str) -> None:
 
 
 def load_farms(conn) -> list[FarmDays]:
-    """Farms 1..4 with the group and work days stored for the 08:00 alert."""
+    """Farms 1..4 with the group, Activo and work days stored for the 08:00 alert."""
     day_columns = ", ".join(f'cam."{name}"' for name in WEEKDAY_COLUMNS)
     with conn.cursor() as cur:
         cur.execute(
             f"""
-            SELECT c."id_campo"::text, c."nombre", cam."id_grupo_whapi", {day_columns}
+            SELECT c."id_campo"::text, c."nombre", cam."id_grupo_whapi",
+                   COALESCE(cam."activo", FALSE), {day_columns}
             FROM appsheet.tarjas_campo c
             LEFT JOIN intranet.campos cam
               ON cam."id_campo" = c."id_campo"::text
@@ -100,8 +101,8 @@ def load_farms(conn) -> list[FarmDays]:
             name=row[1] or "",
             group_id=(row[2] or "").strip() or None,
         )
-        days = {name: bool(value) for name, value in zip(WEEKDAY_COLUMNS, row[3:])}
-        farms.append(FarmDays(farm=farm, days=days))
+        days = {name: bool(value) for name, value in zip(WEEKDAY_COLUMNS, row[4:])}
+        farms.append(FarmDays(farm=farm, days=days, active=bool(row[3])))
     return farms
 
 

@@ -75,8 +75,12 @@ def post_document(
     blocked: set[str] | None = None,
     personal: bool = False,
     client: httpx.Client | None = None,
+    caption: str | None = None,
 ) -> tuple[int, str]:
-    """POST /messages/document. media is a PDF data URI. The body is not logged."""
+    """POST /messages/document. media is a PDF data URI. The body is not logged.
+
+    caption is the text shown under the document in the chat.
+    """
     if personal:
         to = personal_destination(to, blocked)
     elif not allow_farms:
@@ -89,4 +93,6 @@ def post_document(
         "filename": filename,
         "mime_type": "application/pdf",
     }
+    if (caption or "").strip():
+        payload["caption"] = caption.strip()
     return _post(f"{url}/messages/document", payload, token, client, 120)

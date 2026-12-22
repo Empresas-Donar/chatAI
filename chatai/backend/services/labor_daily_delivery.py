@@ -1,4 +1,7 @@
-"""Send the daily labor report: one text, then a PDF or a notice per contractor.
+"""Send the daily labor report with the fewest messages: one per PDF.
+
+The group text and the "Sin aprobación de ayer" lines ride as the caption
+of the first PDF; with no PDF they go in one text.
 
 A real send writes one history row per message as soon as Whapi accepts it
 and commits, so a retry only sends what is missing. A farm is held with a
@@ -20,7 +23,6 @@ from services.contractor_report_whapi import post_text
 from services.contractor_report_whapi import require_config
 from services.labor_daily_pdf import pdf_filename
 from services.labor_daily_pdf import render_pdf
-from services.labor_daily_report import KIND_PDF
 from services.labor_daily_report import REASON_DAY_OFF
 from services.labor_daily_report import REASON_ERROR
 from services.labor_daily_report import REASON_HEADER
@@ -29,8 +31,9 @@ from services.labor_daily_report import REASON_NOTICE
 from services.labor_daily_report import REASON_PDF
 from services.labor_daily_report import REASON_TRIAL
 from services.labor_daily_report import FarmPlan
+from services.labor_daily_report import Message
+from services.labor_daily_report import compose_messages
 from services.labor_daily_report import history_window
-from services.labor_daily_report import message_for_farm
 from services.labor_daily_report import notice_text
 from services.labor_daily_report import plan_farms
 from services.labor_daily_store import already_noted
@@ -90,24 +93,45 @@ def _note(conn, plan: FarmPlan, day: date, now: datetime, reason: str, **extra) 
     conn.commit()
 
 
-def _send_item(conn, plan: FarmPlan, item, day: date, target: str, **kwargs) -> bool:
-    if item.kind == KIND_PDF:
-        filename, content = render_item(conn, plan, item, day)
-        status, _ = post_document(target, filename, content, **kwargs)
+def _post_message(conn, plan: FarmPlan, message: Message, day: date, target: str, **kwargs) -> bool:
+    if message.kind == "document":
+        filename, content = render_item(conn, plan, message.item, day)
+        status, _ = post_document(target, filename, content, caption=message.text, **kwargs)
         label = filename
     else:
-        status, _ = post_text(target, notice_text(item.contractor), **kwargs)
-        label = "notice"
+        status, _ = post_text(target, message.text or "", **kwargs)
+        label = "text"
     if not accepted(status):
-        log.error("whapi status %s farm %s contractor item %s", status, plan.farm_id, label)
+        log.error("whapi status %s farm %s message %s", status, plan.farm_id, label)
         return False
     log.info("sent %s farm %s", label, plan.farm_id)
     return True
 
 
+def _record_sent(conn, plan: FarmPlan, message: Message, day: date, now: datetime) -> list[str]:
+    """One history row per thing the message carried. Returns the contractors."""
+    group = plan.group_id
+    if message.header:
+        _note(conn, plan, day, now, REASON_HEADER, group_id=group, message=message.text)
+    sent = []
+    if message.item is not None:
+        _note(conn, plan, day, now, REASON_PDF, contractor=message.item.contractor, group_id=group)
+        sent.append(message.item.contractor)
+    for item in message.notices:
+        _note(
+            conn, plan, day, now, REASON_NOTICE,
+            contractor=item.contractor, group_id=group, message=notice_text(item.contractor),
+        )
+        sent.append(item.contractor)
+    return sent
+
+
 def send_farm(conn, plan: FarmPlan, day: date, saved_message: str, now: datetime) -> dict:
     """Real send to the farm group. Skips what the history already holds."""
     result = {"farm_id": plan.farm_id, "farm_name": plan.farm_name, "sent": [], "status": "ok"}
+    if not plan.active:
+        result["status"] = "campo_apagado"
+        return result
     if not plan.worked:
         if plan.items and not already_noted(conn, plan.farm_id, day, REASON_DAY_OFF):
             _note(conn, plan, day, now, REASON_DAY_OFF)
@@ -126,34 +150,17 @@ def send_farm(conn, plan: FarmPlan, day: date, saved_message: str, now: datetime
         return result
     try:
         header_sent, done = sent_state(conn, plan.farm_id, day)
-        pending = [item for item in plan.items if item.contractor not in done]
-        if not pending:
+        messages = compose_messages(plan, saved_message, day, done=done, header_sent=header_sent)
+        if not messages:
             result["status"] = "ya_enviado"
             return result
-        kwargs = {"allow_farms": True}
-        if not header_sent:
-            header = message_for_farm(saved_message, plan.farm_name, day)
-            status, _ = post_text(plan.group_id, header, **kwargs)
-            if not accepted(status):
-                _note(conn, plan, day, now, REASON_ERROR, group_id=plan.group_id, message=header)
+        for message in messages:
+            if not _post_message(conn, plan, message, day, plan.group_id, allow_farms=True):
+                contractor = message.item.contractor if message.item else None
+                _note(conn, plan, day, now, REASON_ERROR, contractor=contractor, group_id=plan.group_id)
                 result["status"] = REASON_ERROR
                 return result
-            _note(conn, plan, day, now, REASON_HEADER, group_id=plan.group_id, message=header)
-        for item in pending:
-            reason = REASON_PDF if item.kind == KIND_PDF else REASON_NOTICE
-            if not _send_item(conn, plan, item, day, plan.group_id, **kwargs):
-                _note(
-                    conn, plan, day, now, REASON_ERROR,
-                    contractor=item.contractor, group_id=plan.group_id,
-                )
-                result["status"] = REASON_ERROR
-                return result
-            message = notice_text(item.contractor) if reason == REASON_NOTICE else None
-            _note(
-                conn, plan, day, now, reason,
-                contractor=item.contractor, group_id=plan.group_id, message=message,
-            )
-            result["sent"].append(item.contractor)
+            result["sent"].extend(_record_sent(conn, plan, message, day, now))
         return result
     finally:
         _unlock(conn, plan.farm_id, day)
@@ -168,7 +175,7 @@ def send_trial(
     now: datetime,
     phone: str | None = None,
 ) -> list[dict]:
-    """The same package to one phone, or to the test group. Farm groups are refused."""
+    """The same messages to one phone, or to the test group. Farm groups are refused."""
     blocked = load_blocked_groups(conn)
     if (phone or "").strip():
         target = personal_destination(phone, blocked)
@@ -179,19 +186,19 @@ def send_trial(
     require_config()
     results = []
     for plan in plans:
-        if not plan.items:
+        messages = compose_messages(plan, saved_message, day)
+        if not messages:
             continue
-        header = message_for_farm(saved_message, plan.farm_name, day)
-        status, _ = post_text(target, header, **kwargs)
         sent = []
-        ok = accepted(status)
-        if ok:
-            for item in plan.items:
-                if not _send_item(conn, plan, item, day, target, **kwargs):
-                    ok = False
-                    break
-                sent.append(item.contractor)
-        summary = f"Prueba: {header} ({len(sent)} de {len(plan.items)} contratistas)"
+        ok = True
+        for message in messages:
+            if not _post_message(conn, plan, message, day, target, **kwargs):
+                ok = False
+                break
+            if message.item is not None:
+                sent.append(message.item.contractor)
+            sent.extend(item.contractor for item in message.notices)
+        summary = f"Prueba: {len(sent)} de {len(plan.items)} contratistas en {len(messages)} mensajes"
         _note(conn, plan, day, now, REASON_TRIAL if ok else REASON_ERROR, message=summary)
         results.append(
             {
@@ -208,7 +215,7 @@ def send_day(conn, day: date, saved_message: str, now: datetime, farm_ids=None) 
     """Real send for every farm, or only the given ones."""
     plans = build_plans(conn, day)
     conn.commit()
-    if any(plan.worked and plan.items and plan.group_id for plan in plans):
+    if any(plan.active and plan.worked and plan.items and plan.group_id for plan in plans):
         require_config()
     wanted = set(farm_ids) if farm_ids else None
     results = []
