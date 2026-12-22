@@ -196,6 +196,24 @@ Se configuran en Cloud Run desde la consola de Google Cloud o con `--set-env-var
 
 ## Desarrollo local
 
+### Opción rápida: base local en Docker con datos de prueba
+
+Requiere Docker y Python 3.11 o superior. No se conecta a producción.
+
+```bash
+scripts/setup_local.sh   # dependencias, chatai/.env y PostgreSQL en Docker (puerto 5433)
+scripts/seed_local.sh    # tablas que faltan y datos ficticios
+```
+
+El primer script muestra al final cómo iniciar el servidor y cómo entrar sin Google.
+
+- Los datos son inventados: contratistas "DEMO", trabajadores "Ficticio" y RUT que no son válidos. Cubren tarjas, tractoristas, cosecha, despacho, planificación y sensores de los últimos dos meses.
+- `seed_local.sh` se puede repetir: reemplaza sus propias filas (id `seed-…`) y mueve las fechas al día de hoy. Si la base tiene tarjas que no son de prueba, se detiene sin cambiar nada.
+- Chat IA y los reportes de BigQuery necesitan la clave real en `BIGQUERY_KEY_B64`.
+- `sql/seed/01_base_tables.sql` reconstruye las tablas de AppSheet a partir de lo que usa el código. No es una copia del esquema de producción.
+
+### Opción manual
+
 ### 1. Instalar dependencias
 
 ```bash
