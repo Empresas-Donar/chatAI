@@ -1,0 +1,4 @@
+# The image installs chatai/requirements.txt (xhtml2pdf, psycopg2, httpx).
+httpx
+psycopg2-binary
+python-dotenv
