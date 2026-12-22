@@ -168,3 +168,13 @@ La especificación abría dudas sobre la hoja Labor ISLA que este cambio no nece
 - dónde se registran las labores después del 27/05/2026.
 
 Los montos salen de `total_trabajado` y `total_contratista` tal como quedan en las tarjas.
+
+## Muestras
+
+En `muestras/`, generadas con datos ficticios en un PostgreSQL local:
+
+- `pantalla-configuracion.png`: sección «Labores de ayer por contratista» en Alertas tarjas, con el día 20/12/2026.
+- `herbi-isla-de-maipo-20-12-2026.pdf`: el PDF que recibiría el grupo para HERBI ML SPA.
+- `pdf-pagina-1.png`, `pdf-pagina-2.png` y `pdf-pagina-3.png`: las tres páginas de ese PDF.
+
+Los trabajadores y RUT de las muestras son inventados.
