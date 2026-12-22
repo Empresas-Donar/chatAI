@@ -9125,7 +9125,9 @@ async def get_tarjas_calendario(
                     lower(regexp_replace(trim(COALESCE(cuartel_cc, '')), '\\s+', ' ', 'g')) AS k_cc,
                     lower(regexp_replace(trim(COALESCE(maquina, '')), '\\s+', ' ', 'g')) AS k_maq,
                     COALESCE(horas_trabajadas, 0) AS h_trab,
-                    COALESCE(horas_extras, 0) AS h_extra
+                    COALESCE(horas_extras, 0) AS h_extra,
+                    COALESCE(rendimiento, 0) AS k_rend,
+                    COALESCE(valor_trato, 0) AS k_trato
                   FROM appsheet.tarjas_pagos
                   LEFT JOIN appsheet.tarjas_pagos_revision rev
                     ON rev.id_resumen = "id_Resumen"
@@ -9135,7 +9137,7 @@ async def get_tarjas_calendario(
                   SELECT *,
                     COUNT(*) OVER (
                       PARTITION BY fecha, k_trab, k_labor, k_campo, k_cont, k_cc,
-                                   k_maq, h_trab, h_extra
+                                   k_maq, h_trab, h_extra, k_rend, k_trato
                     ) AS copies
                   FROM base
                 )
