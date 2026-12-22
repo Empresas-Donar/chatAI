@@ -503,7 +503,7 @@ function normKeyPart(v) {
   return String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function hourKey(v) {
+function numberKey(v) {
   const n = Number(v);
   return Number.isFinite(n) ? String(n) : '0';
 }
@@ -516,8 +516,10 @@ function dupKey(row) {
     normKeyPart(row && row.contratista),
     normKeyPart(row && row.cuartel_cc),
     normKeyPart(row && row.maquina),
-    hourKey(row && row.horas_trabajadas),
-    hourKey(row && row.horas_extras),
+    numberKey(row && row.horas_trabajadas),
+    numberKey(row && row.horas_extras),
+    numberKey(row && row.rendimiento),
+    numberKey(row && row.valor_trato),
   ].join('|');
 }
 

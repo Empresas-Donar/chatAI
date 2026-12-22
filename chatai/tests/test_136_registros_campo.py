@@ -123,7 +123,11 @@ def test_136_calendario_audit_flow_edit_and_delete():
     assert "Aprobación" in js
     assert "dupKey" in js
     assert "row.maquina" in js
+    assert "row.rendimiento" in js
+    assert "row.valor_trato" in js
     assert "k_maq" in block
+    assert "k_rend" in block
+    assert "k_trato" in block
     assert "data-delete-rec" in js
     assert "method: 'DELETE'" in js
     start = js.index("async function deleteRegistro")
